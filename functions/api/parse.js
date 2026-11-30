@@ -51,7 +51,7 @@ export async function onRequestPost({ request, env }) {
   if (!key) return reply({ error: '本站尚未配置解析密钥。' }, 503);
   try {
     const upstream = await fetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25000),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
       headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },
       body: JSON.stringify({ url: url.href, source: 'alljiexi' }),
     });

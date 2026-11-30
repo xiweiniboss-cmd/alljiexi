@@ -49,3 +49,14 @@ test('上游返回空结果、鉴权失败或限流时给出失败状态', async
     mock.mock.restore();
   }
 });
+
+test('使用 Pages 支持的手动重定向模式，不携带密钥跟随上游跳转', async (t) => {
+  const mock = t.mock.method(globalThis, 'fetch', async (_target, options) => {
+    assert.equal(options.redirect, 'manual');
+    return Response.redirect('https://example.org/elsewhere', 307);
+  });
+  const response = await submit('https://b23.tv/example');
+  assert.equal(response.status, 502);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, 'manual');
+});
