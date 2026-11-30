@@ -52,7 +52,16 @@ function shortUrl(u) {
   return u.length > 80 ? u.slice(0, 77) + '…' : u;
 }
 
-function run(navigate) {
+let pending;
+function cancelParse() {
+  clearTimeout(t);
+  pending?.abort();
+  pending = undefined;
+}
+
+async function run(navigate) {
+  if (navigate && pending) return;
+  cancelParse();
   const r = detect(input.value);
   if (r.ok) {
     const href = targetHref(r.site, r.url);
@@ -63,6 +72,43 @@ function run(navigate) {
     const link = el('p', 'r-url', shortUrl(r.url));
     const go = el('a', 'btn primary', '前往' + r.site.name + '解析站');
     go.href = href; go.rel = 'noopener';
+    if (r.site.redfox) {
+      if (!navigate) {
+        show('ok', [head, link, el('p', 'r-tip', '点击「开始解析」获取媒体链接。')]);
+        return;
+      }
+      const controller = new AbortController();
+      pending = controller;
+      show('ok', [head, el('p', 'r-tip', '正在解析…')]);
+      try {
+        const response = await fetch('/api/parse', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: r.url }), signal: controller.signal,
+        });
+        const data = await response.json();
+        if (pending !== controller) return;
+        if (!response.ok) {
+          show('warn', [head, el('p', 'r-tip', data.error || '解析失败，请稍后重试。'), go]);
+          return;
+        }
+        const list = el('ul');
+        data.items.forEach((item, index) => {
+          const a = el('a', '', '打开' + item.label + ' ' + (index + 1));
+          a.href = item.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          const li = el('li');
+          li.append(a);
+          list.append(li);
+        });
+        show('ok', [head, el('p', 'r-head', data.title || '解析完成'), list]);
+      } catch {
+        if (pending === controller) show('err', [el('p', 'r-head', '未能取得解析结果，请重试或前往分站。'), go]);
+      } finally {
+        if (pending === controller) pending = undefined;
+      }
+      return;
+    }
     const tip = el('p', 'r-tip', '到那边链接已经填好，点「解析」并完成人机验证即可。');
     show('ok', [head, link, go, tip]);
     if (navigate) location.assign(href);
@@ -83,10 +129,11 @@ input.addEventListener('keydown', (e) => {
 });
 let t = 0;
 input.addEventListener('input', () => {
-  clearTimeout(t);
+  cancelParse();
+  result.hidden = true;
   t = setTimeout(() => { if (input.value.trim()) run(false); else result.hidden = true; }, 200);
 });
-$('clearBtn').addEventListener('click', () => { input.value = ''; result.hidden = true; input.focus(); });
+$('clearBtn').addEventListener('click', () => { cancelParse(); input.value = ''; result.hidden = true; input.focus(); });
 
 const pasteBtn = $('pasteBtn');
 if (!navigator.clipboard || !navigator.clipboard.readText) pasteBtn.hidden = true;
