@@ -8,7 +8,7 @@ function secret(value) {
 
 function bearerToken(request) {
   const raw = request.headers.get('Authorization') || '';
-  const match = raw.match(/^Bearer\s+(\S+)/i);
+  const match = raw.match(/^Bearer\s+(\S+)\s*$/);
   return match ? match[1] : '';
 }
 
@@ -29,20 +29,20 @@ async function tokenMatches(provided, expected) {
 }
 
 function points(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 export async function onRequest({ request, env }) {
   if (request.method !== 'GET') return reply({ error: '方法不允许。' }, 405);
   const balanceToken = secret(env.BALANCE_TOKEN);
   const apiKey = secret(env.REDFOX_API_KEY);
-  if (!balanceToken || !apiKey) return reply({ error: '服务未就绪。' }, 503);
-  if (!await tokenMatches(bearerToken(request), balanceToken)) return reply({ error: '未授权。' }, 401);
+  const provided = bearerToken(request);
+  if (!balanceToken) {
+    await tokenMatches(provided, '\0');
+    return reply({ error: '未授权。' }, 401);
+  }
+  if (!await tokenMatches(provided, balanceToken)) return reply({ error: '未授权。' }, 401);
+  if (!apiKey) return reply({ error: '服务未就绪。' }, 503);
   try {
     const upstream = await fetch('https://redfox.hk/story/web/points/api-key/balance', {
       method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(15000),
@@ -50,12 +50,18 @@ export async function onRequest({ request, env }) {
     });
     if (!upstream.ok) throw new Error();
     const payload = await upstream.json();
-    if (payload.code && Number(payload.code) !== 2000) throw new Error();
+    if (payload.code !== 2000) throw new Error();
     const data = payload.data ?? payload;
+    const totalAvailablePoints = points(data.totalAvailablePoints);
+    const freeAvailablePoints = points(data.freeAvailablePoints);
+    const paidAvailablePoints = points(data.paidAvailablePoints);
+    if (totalAvailablePoints === null || freeAvailablePoints === null || paidAvailablePoints === null) {
+      throw new Error();
+    }
     return reply({
-      totalAvailablePoints: points(data.totalAvailablePoints),
-      freeAvailablePoints: points(data.freeAvailablePoints),
-      paidAvailablePoints: points(data.paidAvailablePoints),
+      totalAvailablePoints,
+      freeAvailablePoints,
+      paidAvailablePoints,
       checkedAt: new Date().toISOString(),
     });
   } catch {
