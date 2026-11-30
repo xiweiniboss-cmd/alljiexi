@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>解析总入口 · 粘贴链接自动识别平台</title>
-<meta name="description" content="粘贴抖音、快手、小红书、B站、YouTube、TikTok 的分享文字或链接，自动识别平台，跳到对应的无水印解析站。">
+<meta name="description" content="粘贴抖音、快手、小红书、B站、YouTube、TikTok 的分享文字或链接，自动识别并解析，微博和 TikTok 跳转到对应解析站。">
 <meta name="theme-color" content="#181410" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f4eedc" media="(prefers-color-scheme: light)">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141415'/%3E%3Cpath d='M14 24V14h10M40 14h10v10M50 40v10H40M24 50H14V40' fill='none' stroke='%23ededed' stroke-width='4'/%3E%3Cpath d='M27 22v20l16-10z' fill='%23ededed'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:title" content="解析总入口">
-<meta property="og:description" content="粘贴任意平台的分享文字，自动识别并跳到对应的无水印解析站。">
+<meta property="og:description" content="粘贴任意平台的分享文字，自动识别并解析，或打开对应的解析站。">
 <script src="theme.js"></script>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -35,7 +35,7 @@
   <main>
     <section class="hero">
       <h1>一个框，<br>解析所有平台</h1>
-      <p class="sub">把 App 里复制的分享文字整段粘进来，不用挑链接。认出是哪个平台后，会带着链接跳到对应的解析站，你在那边点一下解析就行。</p>
+      <p class="sub">把 App 里复制的分享文字整段粘进来，不用挑链接。抖音、快手、小红书、B站和 YouTube 可在这里解析。微博和 TikTok 会带着链接打开对应的解析站。</p>
 
       <form class="card work" id="form" autocomplete="off" novalidate>
         <label class="field-label" for="input">分享文字或链接</label>
@@ -43,7 +43,7 @@
         <div class="row">
           <button type="button" class="btn ghost" id="pasteBtn">粘贴</button>
           <button type="button" class="btn ghost" id="clearBtn">清空</button>
-          <button type="submit" class="btn primary" id="goBtn">识别并前往</button>
+          <button type="submit" class="btn primary" id="goBtn">开始解析</button>
         </div>
         <p class="muted">请仅保存你自己的作品，或已获授权保存的内容。</p>
         <div class="result" id="result" role="status" aria-live="polite" hidden></div>
@@ -58,8 +58,8 @@
     <section class="notes">
       <h2>说明</h2>
       <ul>
-        <li>识别只在你的浏览器里完成，本页不收集、不上传你粘贴的内容，也没有统计代码。</li>
-        <li>链接会通过网址的 <code>#</code> 部分带过去，不经过任何服务器。</li>
+        <li>识别只在你的浏览器里完成，点击「开始解析」后，本站解析的作品链接会发送给 RedFox。</li>
+        <li>跳转到独立解析站时，链接会通过网址的 <code>#</code> 部分带过去，在目标站预填。</li>
         <li>只支持公开内容。私密、仅好友可见、已删除的作品解析不出来。</li>
         <li>某个站解析失败，可以在那个站底部点「反馈」告诉我们。</li>
       </ul>

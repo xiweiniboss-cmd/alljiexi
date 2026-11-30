@@ -3,27 +3,27 @@
 // enabled=false 的站点能识别出来，但不跳转，只提示「还没上线」。
 export const SITES = [
   {
-    id: 'douyin', name: '抖音', desc: '视频、图集去水印',
+    id: 'douyin', redfox: 'douyin', name: '抖音', desc: '视频、图集去水印',
     url: 'https://douyinqushuiyin.pages.dev/', color: '#d3123a', enabled: true,
     hosts: ['douyin.com', 'iesdouyin.com', 'amemv.com'],
   },
   {
-    id: 'kuaishou', name: '快手', desc: '视频、图集去水印',
+    id: 'kuaishou', redfox: 'kuaishou', name: '快手', desc: '视频、图集去水印',
     url: 'https://kuaishoujiexi.pages.dev/', color: '#c2410c', enabled: true,
     hosts: ['kuaishou.com', 'kuaishou.cn', 'chenzhongtech.com', 'gifshow.com', 'kuaishouapp.com'],
   },
   {
-    id: 'xiaohongshu', name: '小红书', desc: '笔记图片、视频、实况',
+    id: 'xiaohongshu', redfox: 'xhs', name: '小红书', desc: '笔记图片、视频、实况',
     url: 'https://xiaohongshuqushuiyin.pages.dev/', color: '#be123c', enabled: true,
     hosts: ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn', 'rednote.com', 'xhscdn.com'],
   },
   {
-    id: 'bilibili', name: 'B站', desc: '视频下载',
+    id: 'bilibili', redfox: 'bilibili', name: 'B站', desc: '视频下载',
     url: 'https://bilibilishipinjiexi.pages.dev/', color: '#0369a1', enabled: true,
     hosts: ['bilibili.com', 'b23.tv', 'bili2233.cn', 'bili22.cn', 'bili23.cn', 'bili33.cn'],
   },
   {
-    id: 'youtube', name: 'YouTube', desc: '视频、Shorts 下载',
+    id: 'youtube', redfox: 'youtube', name: 'YouTube', desc: '视频、Shorts 下载',
     url: 'https://youtubejiexisite.pages.dev/', color: '#b91c1c', enabled: true,
     hosts: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'],
   },
