@@ -1,3 +1,4 @@
+import { checkAdmission } from '../../lib/admission.mjs';
 import { siteForHost } from '../../public/detect.mjs';
 
 function reply(body, status = 200) {
@@ -48,14 +49,20 @@ export async function onRequestPost({ request, env }) {
     return reply({ error: '这个链接不支持在本站解析。' }, 400);
   }
   const key = env.REDFOX_API_KEY?.trim();
-  if (!key) return reply({ error: '本站尚未配置解析密钥。' }, 503);
+  if (!key) return reply({ error: '解析服务暂不可用，请稍后重试。' }, 503);
+  const rejected = await checkAdmission(request, env, body.turnstile);
+  if (rejected) return rejected;
   try {
     const upstream = await fetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
       headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },
       body: JSON.stringify({ url: url.href, source: 'alljiexi' }),
     });
-    if (upstream.status === 429) return reply({ error: '解析请求过多，请稍后再试。' }, 429);
+    if (upstream.status === 429) {
+      const limited = reply({ error: '解析请求过多，请稍后再试。' }, 429);
+      limited.headers.set('Retry-After', upstream.headers.get('Retry-After') || '60');
+      return limited;
+    }
     if (!upstream.ok) throw new Error();
     const payload = await upstream.json();
     if (payload.code && Number(payload.code) !== 2000) throw new Error();
@@ -64,6 +71,6 @@ export async function onRequestPost({ request, env }) {
     if (!items.length) return reply({ error: '没有找到可打开的媒体。' }, 422);
     return reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
   } catch {
-    return reply({ error: 'RedFox 暂时无法解析这个链接。' }, 502);
+    return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
   }
 }
