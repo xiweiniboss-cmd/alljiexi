@@ -119,3 +119,20 @@ test('配额存储异常或缺少可信 IP 会拒绝付费请求', async (t) => 
   assert.equal(mock.mock.callCount(), 0);
   assert.equal((await submit('https://b23.tv/a', 'key', { prepare() { throw Error('offline'); } })).status, 503);
 });
+
+test('总入口新一天的首次解析仍遵守前一天最后一次解析的冷却', async (t) => {
+  let now = Date.parse('2026-12-01T23:59:50+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  let calls = 0;
+  mockUpstream(t, () => { calls++; return Response.json({ data: { url: 'https://cdn.example/media' } }); });
+  const parse = () => submit('https://b23.tv/example', 'key', db);
+  assert.equal((await parse()).status, 200);
+  now += 10000;
+  const limited = await parse();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '50');
+  now += 50000;
+  assert.equal((await parse()).status, 200);
+  assert.equal(calls, 2);
+});
