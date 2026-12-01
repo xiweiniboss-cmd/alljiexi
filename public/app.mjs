@@ -1,6 +1,8 @@
 import { SITES } from './sites.mjs';
 import { detect, targetHref } from './detect.mjs';
 
+import { verifyVisitor } from './verification.mjs';
+
 const $ = (id) => document.getElementById(id);
 const input = $('input');
 const result = $('result');
@@ -79,11 +81,14 @@ async function run(navigate) {
       }
       const controller = new AbortController();
       pending = controller;
-      show('ok', [head, el('p', 'r-tip', '正在解析…')]);
+      show('ok', [head, el('p', 'r-tip', '请先完成人机验证。')]);
       try {
+        const token = await verifyVisitor($('verification'), controller.signal);
+        controller.signal.throwIfAborted();
+        show('ok', [head, el('p', 'r-tip', '正在解析…')]);
         const response = await fetch('/api/parse', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: r.url }), signal: controller.signal,
+          body: JSON.stringify({ url: r.url, turnstile: token }), signal: controller.signal,
         });
         const data = await response.json();
         if (pending !== controller) return;
@@ -102,8 +107,8 @@ async function run(navigate) {
           list.append(li);
         });
         show('ok', [head, el('p', 'r-head', data.title || '解析完成'), list]);
-      } catch {
-        if (pending === controller) show('err', [el('p', 'r-head', '未能取得解析结果，请重试或前往分站。'), go]);
+      } catch (error) {
+        if (pending === controller) show('err', [el('p', 'r-head', error.name === 'VerificationError' ? '人机验证未完成，请重新点击「开始解析」。' : '未能取得解析结果，请重试或前往分站。'), go]);
       } finally {
         if (pending === controller) pending = undefined;
       }

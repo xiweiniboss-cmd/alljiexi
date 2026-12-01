@@ -1,13 +1,32 @@
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequestPost } from '../functions/api/parse.js';
 
-function submit(url, key = 'test-only') {
-  const request = new Request('https://example.com/api/parse', {
-    method: 'POST', headers: { Origin: 'https://example.com', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+const origin = 'https://alljiexi.pages.dev';
+const verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const valid = { success: true, hostname: 'alljiexi.pages.dev', action: 'parse' };
+
+function storage() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec('CREATE TABLE rate_counter(k TEXT PRIMARY KEY,n INTEGER,last INTEGER,exp INTEGER)');
+  return { sql, prepare(query) {
+    const statement = sql.prepare(query);
+    return { bind(...args) { return { async first() { return statement.get(...args); } }; } };
+  } };
+}
+
+function submit(url, key = 'test-only', db = storage(), token = 'token', ip = '203.0.113.10') {
+  const request = new Request(origin + '/api/parse', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+    body: JSON.stringify({ url, turnstile: token }),
   });
-  return onRequestPost({ request, env: { REDFOX_API_KEY: key } });
+  return onRequestPost({ request, env: { REDFOX_API_KEY: key, TURNSTILE_SECRET_KEY: 'server-test', PARSE_DB: db } });
+}
+
+function mockUpstream(t, upstream) {
+  return t.mock.method(globalThis, 'fetch', (target, options) =>
+    target === verifyUrl ? Response.json(valid) : upstream(target, options));
 }
 
 test('五个平台采用对应接口，只返回有效且去重的媒体链接', async (t) => {
@@ -17,7 +36,7 @@ test('五个平台采用对应接口，只返回有效且去重的媒体链接',
   })) {
     const url = 'https://' + host + '/abc';
     const media = 'https://cdn.example/a';
-    const mock = t.mock.method(globalThis, 'fetch', async (target, options) => {
+    const mock = mockUpstream(t, async (target, options) => {
       assert.equal(target, 'https://redfox.hk/story/api/parseWork/videoDownload/' + endpoint);
       assert.equal(options.headers.REDFOX_API_KEY, 'test-only');
       assert.equal(JSON.parse(options.body).url, url);
@@ -28,7 +47,7 @@ test('五个平台采用对应接口，只返回有效且去重的媒体链接',
     const response = await submit(url);
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).items, [{ label: '音频', url: media }]);
-    assert.equal(mock.mock.callCount(), 1);
+    assert.equal(mock.mock.callCount(), 2);
     mock.mock.restore();
   }
 });
@@ -44,19 +63,59 @@ test('跳转站、未知域名或缺少密钥时不调用上游', async (t) => {
 
 test('上游返回空结果、鉴权失败或限流时给出失败状态', async (t) => {
   for (const [status, expected] of [[200, 422], [401, 502], [429, 429]]) {
-    const mock = t.mock.method(globalThis, 'fetch', () => Response.json({ data: {} }, { status }));
+    const mock = mockUpstream(t, () => Response.json({ data: {} }, { status }));
     assert.equal((await submit('https://b23.tv/example')).status, expected);
     mock.mock.restore();
   }
 });
 
 test('使用 Pages 支持的手动重定向模式，不携带密钥跟随上游跳转', async (t) => {
-  const mock = t.mock.method(globalThis, 'fetch', async (_target, options) => {
+  const mock = mockUpstream(t, async (_target, options) => {
     assert.equal(options.redirect, 'manual');
     return Response.redirect('https://example.org/elsewhere', 307);
   });
   const response = await submit('https://b23.tv/example');
   assert.equal(response.status, 502);
-  assert.equal(mock.mock.callCount(), 1);
-  assert.equal(mock.mock.calls[0].arguments[1].redirect, 'manual');
+  assert.equal(mock.mock.callCount(), 2);
+  assert.equal(mock.mock.calls[1].arguments[1].redirect, 'manual');
+});
+
+test('缺少验证、域名或用途不符、验证过期时均不扣额', async (t) => {
+  const db = storage();
+  let verdict;
+  const mock = t.mock.method(globalThis, 'fetch', (target) => {
+    assert.equal(target, verifyUrl);
+    return Response.json(verdict);
+  });
+  assert.equal((await submit('https://b23.tv/a', 'key', db, '')).status, 403);
+  assert.equal(mock.mock.callCount(), 0);
+  for (verdict of [{ ...valid, hostname: 'other.example' }, { ...valid, action: 'feedback' }, { success: false }]) {
+    assert.equal((await submit('https://b23.tv/a', 'key', db)).status, 403);
+  }
+  assert.equal(db.sql.prepare('SELECT count(*) AS n FROM rate_counter').get().n, 0);
+});
+
+test('同一网络跨平台并发共用额度，达到日限额后等到北京时间零点', async (t) => {
+  const now = Date.parse('2026-12-01T23:00:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  let calls = 0;
+  mockUpstream(t, () => { calls++; return Response.json({ data: { url: 'https://cdn.example/a' } }); });
+  const parse = (url, ip) => submit(url, 'key', db, 'token', ip);
+  const responses = await Promise.all([parse('https://b23.tv/a', '2001:db8::1'), parse('https://xhslink.com/b', '2001:db8::200')]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 429]);
+  assert.equal(responses.find(r => r.status === 429).headers.get('Retry-After'), '60');
+  db.sql.exec('UPDATE rate_counter SET n=20');
+  const limited = await parse('https://youtu.be/c', '2001:db8::3');
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '3600');
+  assert.equal(calls, 1);
+});
+
+test('配额存储异常或缺少可信 IP 会拒绝付费请求', async (t) => {
+  const mock = mockUpstream(t, () => assert.fail('unexpected paid call'));
+  assert.equal((await submit('https://b23.tv/a', 'key', null)).status, 503);
+  assert.equal((await submit('https://b23.tv/a', 'key', storage(), 'token', '')).status, 503);
+  assert.equal(mock.mock.callCount(), 0);
+  assert.equal((await submit('https://b23.tv/a', 'key', { prepare() { throw Error('offline'); } })).status, 503);
 });
