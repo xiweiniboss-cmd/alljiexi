@@ -1,4 +1,4 @@
-import { checkAdmission } from '../../lib/admission.mjs';
+import { checkAdmission, recordParseSuccess } from '../../lib/admission.mjs';
 import { siteForHost } from '../../public/detect.mjs';
 
 function reply(body, status = 200) {
@@ -50,8 +50,8 @@ export async function onRequestPost({ request, env }) {
   }
   const key = env.REDFOX_API_KEY?.trim();
   if (!key) return reply({ error: '解析服务暂不可用，请稍后重试。' }, 503);
-  const rejected = await checkAdmission(request, env, body.turnstile);
-  if (rejected) return rejected;
+  const admission = await checkAdmission(request, env, body.turnstile);
+  if (admission instanceof Response) return admission;
   try {
     const upstream = await fetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
@@ -69,7 +69,9 @@ export async function onRequestPost({ request, env }) {
     const data = payload.data ?? payload;
     const items = resources(data);
     if (!items.length) return reply({ error: '没有找到可打开的媒体。' }, 422);
-    return reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
+    const result = reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
+    const rejected = await recordParseSuccess(env.PARSE_DB, admission);
+    return rejected ?? result;
   } catch {
     return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
   }

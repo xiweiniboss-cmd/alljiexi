@@ -61,12 +61,25 @@ test('跳转站、未知域名或缺少密钥时不调用上游', async (t) => {
   assert.equal(mock.mock.callCount(), 0);
 });
 
-test('上游返回空结果、鉴权失败或限流时给出失败状态', async (t) => {
+test('上游失败或没有媒体时保留冷却，但不扣日额度', async (t) => {
+  let now = Date.parse('2026-12-01T12:00:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  const parse = () => submit('https://b23.tv/example', 'key', db);
+  let response;
+  const mock = mockUpstream(t, () => response);
+  response = Response.json({ data: { url: 'https://cdn.example/a' } });
+  assert.equal((await parse()).status, 200);
   for (const [status, expected] of [[200, 422], [401, 502], [429, 429]]) {
-    const mock = mockUpstream(t, () => Response.json({ data: {} }, { status }));
-    assert.equal((await submit('https://b23.tv/example')).status, expected);
-    mock.mock.restore();
+    now += 60000;
+    response = Response.json({ data: {} }, { status });
+    assert.equal((await parse()).status, expected);
+    assert.equal(db.sql.prepare('SELECT n FROM rate_counter').get().n, 1);
   }
+  const limited = await parse();
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error, '解析太频繁，请 60 秒后再试。');
+  assert.equal(mock.mock.calls.filter(call => call.arguments[0] !== verifyUrl).length, 4);
 });
 
 test('使用 Pages 支持的手动重定向模式，不携带密钥跟随上游跳转', async (t) => {
@@ -95,8 +108,8 @@ test('缺少验证、域名或用途不符、验证过期时均不扣额', async
   assert.equal(db.sql.prepare('SELECT count(*) AS n FROM rate_counter').get().n, 0);
 });
 
-test('同一网络跨平台并发共用额度，达到日限额后等到北京时间零点', async (t) => {
-  const now = Date.parse('2026-12-01T23:00:00+08:00');
+test('同一网络跨平台共用 30 次日额度，第 31 次被拒，次日零点重新计数', async (t) => {
+  let now = Date.parse('2026-12-01T23:00:00+08:00');
   t.mock.method(Date, 'now', () => now);
   const db = storage();
   let calls = 0;
@@ -105,11 +118,51 @@ test('同一网络跨平台并发共用额度，达到日限额后等到北京�
   const responses = await Promise.all([parse('https://b23.tv/a', '2001:db8::1'), parse('https://xhslink.com/b', '2001:db8::200')]);
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 429]);
   assert.equal(responses.find(r => r.status === 429).headers.get('Retry-After'), '60');
-  db.sql.exec('UPDATE rate_counter SET n=20');
+  for (let attempt = 2; attempt <= 30; attempt++) {
+    now += 60000;
+    assert.equal((await parse('https://youtu.be/c', '2001:db8::3')).status, 200, `第 ${attempt} 次`);
+  }
+  now += 60000;
   const limited = await parse('https://youtu.be/c', '2001:db8::3');
   assert.equal(limited.status, 429);
-  assert.equal(limited.headers.get('Retry-After'), '3600');
-  assert.equal(calls, 1);
+  assert.equal(limited.headers.get('Retry-After'), '1800');
+  assert.equal((await limited.json()).error, '当前网络今日解析次数已用完，请明天再来。');
+  assert.equal(calls, 30);
+
+  now = Date.parse('2026-12-02T00:00:00+08:00');
+  assert.equal((await parse('https://youtu.be/c', '2001:db8::3')).status, 200);
+  assert.equal(calls, 31);
+  const counters = db.sql.prepare('SELECT k,n FROM rate_counter ORDER BY k').all();
+  assert.deepEqual(counters.map(({ k, n }) => [k, n]), [
+    ['alljiexi:2001:db8:0:0::/64:2026-12-01', 30],
+    ['alljiexi:2001:db8:0:0::/64:2026-12-02', 1],
+  ]);
+});
+
+test('同日两次已通过冷却的请求先后完成时只会交付第 30 次成功', async (t) => {
+  let now = Date.parse('2026-12-01T12:00:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  db.sql.prepare('INSERT INTO rate_counter VALUES (?,29,?,?)')
+    .run('alljiexi:203.0.113.10:2026-12-01', now - 60000, now + 86400000);
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const success = () => Response.json({ data: { url: 'https://cdn.example/a' } });
+  mockUpstream(t, (_target, options) => {
+    if (JSON.parse(options.body).url.endsWith('/slow')) {
+      started.resolve();
+      return pending.promise;
+    }
+    return success();
+  });
+  const slow = submit('https://b23.tv/slow', 'key', db);
+  await started.promise;
+  now += 60000;
+  const fast = await submit('https://b23.tv/fast', 'key', db);
+  pending.resolve(success());
+  assert.equal(fast.status, 200);
+  assert.equal((await slow).status, 429);
+  assert.equal(db.sql.prepare('SELECT n FROM rate_counter').get().n, 30);
 });
 
 test('配额存储异常或缺少可信 IP 会拒绝付费请求', async (t) => {
