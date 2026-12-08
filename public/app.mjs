@@ -1,11 +1,15 @@
 import { SITES } from './sites.mjs';
 import { detect, targetHref } from './detect.mjs';
+import { DAILY_PARSE_LIMIT } from './parse-quota.js';
 
 import { verifyVisitor } from './verification.mjs';
 
 const $ = (id) => document.getElementById(id);
 const input = $('input');
 const result = $('result');
+const quota = $('parseQuota');
+quota.textContent = `本站每个网络每天最多成功解析 ${DAILY_PARSE_LIMIT} 次，北京时间零点重置。`;
+quota.hidden = false;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
