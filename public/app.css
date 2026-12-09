@@ -44,6 +44,19 @@ body {
 .brand { flex: 1; line-height: 1.25; }
 .brand-name { font-weight: 600; font-size: 15px; }
 .brand-sub { font-size: 13px; color: var(--text-3); letter-spacing: .04em; }
+.jx-quota {
+  margin: 0 0 0 auto;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.jx-quota b { font-family: var(--mono); font-weight: 500; color: var(--text); }
 .theme-btn {
   width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--surface); color: var(--text-2); display: grid; place-items: center; cursor: pointer;

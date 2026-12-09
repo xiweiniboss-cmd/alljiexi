@@ -1,15 +1,26 @@
 import { SITES } from './sites.mjs';
 import { detect, targetHref } from './detect.mjs';
-import { DAILY_PARSE_LIMIT } from './parse-quota.js';
 
 import { verifyVisitor } from './verification.mjs';
 
 const $ = (id) => document.getElementById(id);
 const input = $('input');
 const result = $('result');
-const quota = $('parseQuota');
-quota.textContent = `本站每个网络每天最多成功解析 ${DAILY_PARSE_LIMIT} 次，北京时间零点重置。`;
-quota.hidden = false;
+const quota = $('quotaCount');
+let quotaRefresh = 0;
+
+async function refreshQuota() {
+  const current = ++quotaRefresh;
+  let remaining = '-';
+  try {
+    const response = await fetch('/api/parse-quota');
+    const data = await response.json();
+    if (response.ok && data?.ok && Number.isInteger(data.remaining)) remaining = data.remaining;
+  } catch {}
+  if (current === quotaRefresh) quota.textContent = remaining;
+}
+
+refreshQuota();
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -98,6 +109,7 @@ async function run(navigate) {
         if (pending !== controller) return;
         if (!response.ok) {
           show('warn', [head, el('p', 'r-tip', data.error || '解析失败，请稍后重试。'), go]);
+          if (response.status === 429) refreshQuota();
           return;
         }
         const list = el('ul');
@@ -111,6 +123,7 @@ async function run(navigate) {
           list.append(li);
         });
         show('ok', [head, el('p', 'r-head', data.title || '解析完成'), list]);
+        refreshQuota();
       } catch (error) {
         if (pending === controller) show('err', [el('p', 'r-head', error.name === 'VerificationError' ? '人机验证未完成，请重新点击「开始解析」。' : '未能取得解析结果，请重试或前往分站。'), go]);
       } finally {

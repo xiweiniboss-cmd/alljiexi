@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequestPost } from '../functions/api/parse.js';
+import { onRequestGet } from '../functions/api/parse-quota.js';
 
 const origin = 'https://alljiexi.pages.dev';
 const verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -27,6 +28,11 @@ function submit(url, key = 'test-only', db = storage(), token = 'token', ip = '2
 function mockUpstream(t, upstream) {
   return t.mock.method(globalThis, 'fetch', (target, options) =>
     target === verifyUrl ? Response.json(valid) : upstream(target, options));
+}
+
+function readQuota(db, ip = '203.0.113.10') {
+  const request = new Request(origin + '/api/parse-quota', { headers: { 'CF-Connecting-IP': ip } });
+  return onRequestGet({ request, env: { PARSE_DB: db } });
 }
 
 test('五个平台采用对应接口，只返回有效且去重的媒体链接', async (t) => {
@@ -74,7 +80,7 @@ test('上游失败或没有媒体时保留冷却，但不扣日额度', async (t
     now += 60000;
     response = Response.json({ data: {} }, { status });
     assert.equal((await parse()).status, expected);
-    assert.equal(db.sql.prepare('SELECT n FROM rate_counter').get().n, 1);
+    assert.deepEqual(await (await readQuota(db)).json(), { ok: true, limit: 30, used: 1, remaining: 29 });
   }
   const limited = await parse();
   assert.equal(limited.status, 429);
@@ -115,9 +121,15 @@ test('同一网络跨平台共用 30 次日额度，第 31 次被拒，次日零
   let calls = 0;
   mockUpstream(t, () => { calls++; return Response.json({ data: { url: 'https://cdn.example/a' } }); });
   const parse = (url, ip) => submit(url, 'key', db, 'token', ip);
+  const quota = () => readQuota(db, '2001:db8::300');
+  const fresh = await quota();
+  assert.equal(fresh.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await fresh.json(), { ok: true, limit: 30, used: 0, remaining: 30 });
+  assert.equal(db.sql.prepare('SELECT COUNT(*) AS rows FROM rate_counter').get().rows, 0);
   const responses = await Promise.all([parse('https://b23.tv/a', '2001:db8::1'), parse('https://xhslink.com/b', '2001:db8::200')]);
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 429]);
   assert.equal(responses.find(r => r.status === 429).headers.get('Retry-After'), '60');
+  assert.deepEqual(await (await quota()).json(), { ok: true, limit: 30, used: 1, remaining: 29 });
   for (let attempt = 2; attempt <= 30; attempt++) {
     now += 60000;
     assert.equal((await parse('https://youtu.be/c', '2001:db8::3')).status, 200, `第 ${attempt} 次`);
@@ -126,10 +138,13 @@ test('同一网络跨平台共用 30 次日额度，第 31 次被拒，次日零
   const limited = await parse('https://youtu.be/c', '2001:db8::3');
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('Retry-After'), '1800');
-  assert.equal((await limited.json()).error, '当前网络今日解析次数已用完，请明天再来。');
+  assert.equal((await limited.json()).error, '今日解析次数已用完（30 次），明天再来吧');
   assert.equal(calls, 30);
+  assert.deepEqual(await (await quota()).json(), { ok: true, limit: 30, used: 30, remaining: 0 });
+  assert.deepEqual(await (await readQuota(db, '2001:db8:0:1::1')).json(), { ok: true, limit: 30, used: 0, remaining: 30 });
 
   now = Date.parse('2026-12-02T00:00:00+08:00');
+  assert.deepEqual(await (await quota()).json(), { ok: true, limit: 30, used: 0, remaining: 30 });
   assert.equal((await parse('https://youtu.be/c', '2001:db8::3')).status, 200);
   assert.equal(calls, 31);
   const counters = db.sql.prepare('SELECT k,n FROM rate_counter ORDER BY k').all();
@@ -137,6 +152,14 @@ test('同一网络跨平台共用 30 次日额度，第 31 次被拒，次日零
     ['alljiexi:2001:db8:0:0::/64:2026-12-01', 30],
     ['alljiexi:2001:db8:0:0::/64:2026-12-02', 1],
   ]);
+});
+
+test('额度查询缺少可信 IP 或 D1 不可用时返回未知状态', async () => {
+  for (const result of [await readQuota(null), await readQuota(storage(), ''), await readQuota({ prepare() { throw Error('offline'); } })]) {
+    assert.equal(result.status, 503);
+    assert.equal(result.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await result.json(), { ok: false, error: '服务繁忙，请稍后再试' });
+  }
 });
 
 test('同日两次已通过冷却的请求先后完成时只会交付第 30 次成功', async (t) => {
