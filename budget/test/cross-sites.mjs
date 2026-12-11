@@ -26,11 +26,16 @@ test('six public handlers share one budget across isolated site quota databases'
     db.prepare('INSERT OR IGNORE INTO rf_price(path,points) VALUES(?,2)').run(path);
     allowed.add('https://redfox.hk'+path);
   }
+  const ks = sites.findIndex(([repo]) => repo === 'kuaishoujiexi');
+  const media = 'https://v.kwaicdn.com/example.mp4';
+  let freePageAvailable = false;
   let paid=0;
   t.mock.method(globalThis,'fetch',async url=>{
     if (String(url)==='https://challenges.cloudflare.com/turnstile/v0/siteverify')
       return Response.json({success:true,hostname:'alljiexi.pages.dev',action:'parse'});
     if (allowed.has(String(url))) { paid++; return Response.json({code:4001}); }
+    if (freePageAvailable && String(url) === sites[ks][2]) return Response.json({srcNoMark:media});
+    if (String(url) === media) return new Response('',{status:404});
     if (sites.some(([, ,link])=>String(url)===link)) return new Response('',{status:404});
     throw Error('Unregistered external fetch');
   });
@@ -55,4 +60,12 @@ test('six public handlers share one budget across isolated site quota databases'
   assert.deepEqual(results.map(r=>r.status),[429,429,429,429,429,429]);
   assert(results.every(r=>Number(r.headers.get('Retry-After'))>0));
   assert.equal(paid,6);
+
+  now += 60000;
+  freePageAvailable = true;
+  const free = await handlers[ks]();
+  assert.equal(free.status,200);
+  assert.equal((await free.json()).source,'scrape');
+  assert.equal(paid,6);
+  assert.equal(db.prepare('SELECT count(*) n FROM rf_attempt').get().n,6);
 });
