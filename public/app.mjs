@@ -102,7 +102,7 @@ async function run(navigate) {
         controller.signal.throwIfAborted();
         show('ok', [head, el('p', 'r-tip', '正在解析…')]);
         const response = await fetch('/api/parse', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: r.url, turnstile: token }), signal: controller.signal,
         });
         const data = await response.json();
