@@ -1,10 +1,11 @@
+import { permitted } from './helpers/permit.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequest } from '../functions/api/redfox-balance.js';
 
 const TOKEN = 'test-balance-token';
 const KEY = 'test-only-redfox-key';
-const READY = { BALANCE_TOKEN: TOKEN, REDFOX_API_KEY: KEY };
+const READY = { BALANCE_TOKEN: TOKEN, ...permitted, REDFOX_API_KEY: KEY };
 const POINTS = { totalAvailablePoints: 12.5, freeAvailablePoints: 2, paidAvailablePoints: 10.5 };
 
 function headersOf(response) {
@@ -13,6 +14,7 @@ function headersOf(response) {
 
 async function call(env, init = {}) {
   const headers = new Headers(init.headers || {});
+  headers.set('CF-Connecting-IP','192.0.2.1');
   if (init.bearer !== undefined && init.bearer !== null) {
     headers.set('Authorization', 'Bearer ' + init.bearer);
   }
@@ -37,11 +39,11 @@ test('未通过鉴权时一律 401，不暴露配置状态，也不请求上游'
   const cases = [
     [{}, {}],
     [{}, { bearer: TOKEN }],
-    [{ REDFOX_API_KEY: KEY }, { bearer: TOKEN }],
-    [{ BALANCE_TOKEN: '  ', REDFOX_API_KEY: KEY }, { bearer: TOKEN }],
+    [{ ...permitted, REDFOX_API_KEY: KEY }, { bearer: TOKEN }],
+    [{ BALANCE_TOKEN: '  ', ...permitted, REDFOX_API_KEY: KEY }, { bearer: TOKEN }],
     [{ BALANCE_TOKEN: TOKEN }, {}],
     [{ BALANCE_TOKEN: TOKEN }, { bearer: 'wrong-token' }],
-    [{ BALANCE_TOKEN: TOKEN, REDFOX_API_KEY: '  ' }, { bearer: 'wrong-token' }],
+    [{ BALANCE_TOKEN: TOKEN, ...permitted, REDFOX_API_KEY: '  ' }, { bearer: 'wrong-token' }],
     [READY, {}],
     [READY, { bearer: 'wrong-token' }],
     [READY, { bearer: 'x' }],
@@ -61,7 +63,7 @@ test('鉴权通过但缺少 REDFOX_API_KEY 时返回 503，且不请求上游', 
   const mock = t.mock.method(globalThis, 'fetch', () => { throw new Error(); });
   for (const env of [
     { BALANCE_TOKEN: TOKEN },
-    { BALANCE_TOKEN: TOKEN, REDFOX_API_KEY: '  ' },
+    { BALANCE_TOKEN: TOKEN, ...permitted, REDFOX_API_KEY: '  ' },
   ]) {
     const response = await call(env, { bearer: TOKEN });
     await assertError(response, 503, '服务未就绪。');

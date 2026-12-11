@@ -1,3 +1,4 @@
+import { permitted } from './helpers/permit.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ function submit(url, key = 'test-only', db = storage(), token = 'token', ip = '2
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
     body: JSON.stringify({ url, turnstile: token }),
   });
-  return onRequestPost({ request, env: { REDFOX_API_KEY: key, TURNSTILE_SECRET_KEY: 'server-test', PARSE_DB: db } });
+  return onRequestPost({ request, env: { ...permitted, REDFOX_API_KEY: key, TURNSTILE_SECRET_KEY: 'server-test', PARSE_DB: db } });
 }
 
 function mockUpstream(t, upstream) {
@@ -147,7 +148,7 @@ test('同一网络跨平台共用 30 次日额度，第 31 次被拒，次日零
   assert.deepEqual(await (await quota()).json(), { ok: true, limit: 30, used: 0, remaining: 30 });
   assert.equal((await parse('https://youtu.be/c', '2001:db8::3')).status, 200);
   assert.equal(calls, 31);
-  const counters = db.sql.prepare('SELECT k,n FROM rate_counter ORDER BY k').all();
+  const counters = db.sql.prepare("SELECT k,n FROM rate_counter WHERE k LIKE 'alljiexi:%' ORDER BY k").all();
   assert.deepEqual(counters.map(({ k, n }) => [k, n]), [
     ['alljiexi:2001:db8:0:0::/64:2026-12-01', 30],
     ['alljiexi:2001:db8:0:0::/64:2026-12-02', 1],
@@ -183,8 +184,8 @@ test('同日两次已通过冷却的请求先后完成时只会交付第 30 次�
   now += 60000;
   const fast = await submit('https://b23.tv/fast', 'key', db);
   pending.resolve(success());
-  assert.equal(fast.status, 200);
-  assert.equal((await slow).status, 429);
+  assert.equal(fast.status, 429);
+  assert.equal((await slow).status, 200);
   assert.equal(db.sql.prepare('SELECT n FROM rate_counter').get().n, 30);
 });
 

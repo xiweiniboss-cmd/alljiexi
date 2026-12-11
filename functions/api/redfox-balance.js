@@ -1,3 +1,4 @@
+import { redfoxClient, protectionResponse } from '../../budget/client.mjs';
 function reply(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -44,7 +45,8 @@ export async function onRequest({ request, env }) {
   if (!await tokenMatches(provided, balanceToken)) return reply({ error: '未授权。' }, 401);
   if (!apiKey) return reply({ error: '服务未就绪。' }, 503);
   try {
-    const upstream = await fetch('https://redfox.hk/story/web/points/api-key/balance', {
+    const guardedFetch = redfoxClient(request, env, 'balance', request.headers.get('cf-ray') || crypto.randomUUID());
+    const upstream = await guardedFetch('https://redfox.hk/story/web/points/api-key/balance', {
       method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(15000),
       headers: { REDFOX_API_KEY: apiKey },
     });
@@ -64,7 +66,8 @@ export async function onRequest({ request, env }) {
       paidAvailablePoints,
       checkedAt: new Date().toISOString(),
     });
-  } catch {
+  } catch (e) {
+    if (e.protectedStatus && e.protectedStatus !== 502) return protectionResponse(e);
     return reply({ error: '暂时无法查询余额。' }, 502);
   }
 }

@@ -1,3 +1,5 @@
+import { redfoxClient, withSuccessSlot } from '../../budget/client.mjs';
+import { DAILY_PARSE_LIMIT } from '../../public/parse-quota.js';
 import { checkAdmission, recordParseSuccess } from '../../lib/admission.mjs';
 import { siteForHost } from '../../public/detect.mjs';
 
@@ -52,27 +54,31 @@ export async function onRequestPost({ request, env }) {
   if (!key) return reply({ error: '解析服务暂不可用，请稍后重试。' }, 503);
   const admission = await checkAdmission(request, env, body.turnstile);
   if (admission instanceof Response) return admission;
-  try {
-    const upstream = await fetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
-      headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },
-      body: JSON.stringify({ url: url.href, source: 'alljiexi' }),
-    });
-    if (upstream.status === 429) {
-      const limited = reply({ error: '解析请求过多，请稍后再试。' }, 429);
-      limited.headers.set('Retry-After', upstream.headers.get('Retry-After') || '60');
-      return limited;
+  return withSuccessSlot(env.PARSE_DB, admission.key, DAILY_PARSE_LIMIT, async () => {
+    try {
+      const guardedFetch = redfoxClient(request, env, 'alljiexi', url.href);
+      const upstream = await guardedFetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
+        method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
+        headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },
+        body: JSON.stringify({ url: url.href, source: 'alljiexi' }),
+      });
+      if (upstream.status === 429) {
+        const limited = reply({ error: '解析请求过多，请稍后再试。' }, 429);
+        limited.headers.set('Retry-After', upstream.headers.get('Retry-After') || '60');
+        return limited;
+      }
+      if (!upstream.ok) throw new Error();
+      const payload = await upstream.json();
+      if (payload.code && Number(payload.code) !== 2000) throw new Error();
+      const data = payload.data ?? payload;
+      const items = resources(data);
+      if (!items.length) return reply({ error: '没有找到可打开的媒体。' }, 422);
+      const result = reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
+      const rejected = await recordParseSuccess(env.PARSE_DB, admission);
+      return rejected ?? result;
+    } catch (e) {
+      if (e.protectedStatus) throw e;
+      return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
     }
-    if (!upstream.ok) throw new Error();
-    const payload = await upstream.json();
-    if (payload.code && Number(payload.code) !== 2000) throw new Error();
-    const data = payload.data ?? payload;
-    const items = resources(data);
-    if (!items.length) return reply({ error: '没有找到可打开的媒体。' }, 422);
-    const result = reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
-    const rejected = await recordParseSuccess(env.PARSE_DB, admission);
-    return rejected ?? result;
-  } catch {
-    return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
-  }
+  });
 }
