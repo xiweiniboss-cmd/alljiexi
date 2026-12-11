@@ -91,3 +91,24 @@ test('verified receipt above reserved price trips the account fuse without refun
   await assert.rejects(f.send(),{protectedStatus:429});
   assert.equal(f.upstream.mock.callCount(),1);
 });
+
+for (const [wire, expected] of [
+  ['0.29',29], ['0.57',57], ['0.58',58], ['2',200], ['0',0],
+  ['2.9e-1',29], ['0.291',30], ['0.29000000000000000000000001',30],
+  ['1e-9999',1], ['90071992547409.91',Number.MAX_SAFE_INTEGER],
+  ['90071992547409.92',null], ['1e9999',null], ['-1',null],
+  ['"not a charge"',null], ['null',null], ['false',null],
+]) {
+  test('receipt ' + wire + ' at scale 100 preserves cost and fuse state', async t => {
+    const f = fixture(t);
+    f.store.db.exec("UPDATE rf_price SET points=20,receipt_field='fee',receipt_scale=100");
+    f.respond(() => new Response('{"fee":' + wire + ',"nested":{"fee":0}}'));
+    await f.send();
+    const row = f.store.db.prepare('SELECT estimated, actual, upstream_http FROM rf_attempt').get();
+    assert.deepEqual({...row}, {estimated:20, actual:expected, upstream_http:200});
+    const stopped = expected === null || expected > 20;
+    assert.equal(f.store.db.prepare('SELECT enabled FROM rf_control').get().enabled, stopped ? 0 : 1);
+    if (stopped) await assert.rejects(f.send(), {protectedStatus:429});
+    assert.equal(f.upstream.mock.callCount(), 1);
+  });
+}
