@@ -12,7 +12,7 @@ function setup(t) {
   t.after(()=>db.close());
   db.exec(`UPDATE rf_price SET points=100,receipt_field='fee',receipt_scale=100;
            UPDATE rf_day SET network_limit=1000,daily_points=50000,opening_points=60000`);
-  const env={REDFOX_NETWORK_SECRET:'mock',REDFOX_BUDGET_DB:store};
+  const env={REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'mock',REDFOX_BUDGET_DB:store};
   const f={
     store, db, wire:'{"fee":0.29}', calls:0,
     advance:()=>clock+=2000,

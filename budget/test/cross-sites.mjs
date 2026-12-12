@@ -20,7 +20,7 @@ const yt = sites.findIndex(([repo]) => repo === 'youtubejiexisite');
 const media = 'https://v.kwaicdn.com/example.mp4';
 const missing = () => new Response('', {status:404});
 
-async function fixture(t, time = '12:00:00') {
+async function fixture(t, time = '12:00:00', shared = true) {
   const start = Date.parse(day+'T'+time+'+08:00');
   t.mock.timers.enable({apis:['Date','setTimeout'], now:start});
   const advance = ms => t.mock.timers.tick(ms);
@@ -46,7 +46,7 @@ async function fixture(t, time = '12:00:00') {
       calls.page++;
       return mock.page(init.signal);
     }
-    if (link === media) { calls.media++; return missing(); }
+    if (link === media || (!shared && link === 'https://v26.douyinvod.com/a.mp4')) { calls.media++; return missing(); }
     if (sites.some(([, ,input])=>link===input)) { calls.links++; return mock.link(calls.links); }
     unexpected.push(link);
     throw Error('Unregistered external fetch');
@@ -56,7 +56,8 @@ async function fixture(t, time = '12:00:00') {
     t.diagnostic(JSON.stringify({...calls,...ledger}));
     assert.deepEqual(unexpected, []);
   });
-  const common={REDFOX_BUDGET_DB:store, REDFOX_NETWORK_SECRET:'joint-test', REDFOX_API_KEY:'mock', TURNSTILE_DISABLED:'1'};
+  const common={REDFOX_BUDGET_DB:store, REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'joint-test', REDFOX_API_KEY:'mock', TURNSTILE_DISABLED:'1'};
+  if (!shared) delete common.REDFOX_SHARED_BUDGET;
   const handlers=await Promise.all(sites.map(async ([repo,domain,input],i)=>{
     const origin='https://'+domain+'.pages.dev';
     const env={...common, PARSE_DB:locals[i]};
@@ -312,4 +313,27 @@ test('Kuaishou parallel requests at 29 successes keep the last slot until a free
   assert.match((await denied.json()).error, /今日解析次数已用完/);
   assert.equal(denied.headers.get('Retry-After'), '43020');
   assert.deepEqual([f.calls.page,f.calls.links], [3,6]);
+});
+
+test('默认模式下六站均可直连上游，无需开通共享预算或写入预占', async t => {
+  const {handlers, db, calls, mock} = await fixture(t, '12:00:00', false);
+  db.exec('UPDATE rf_control SET enabled=0; DELETE FROM rf_day');
+  const samples = {
+    douyin: {video_url:'https://v26.douyinvod.com/a.mp4'},
+    bilibili: {resources:[{url:'https://upos-sz.bilivideo.com/a.mp4',type:'video'}]},
+    kuaishou: {srcNoMark:media},
+    xhs: {video_url:'https://sns-video-qc.xhscdn.com/a.mp4'},
+    youtube: {resources:[{url:'https://rr1.googlevideo.com/videoplayback?id=1',type:'video'}]},
+  };
+  for (const [i,run] of handlers.entries()) {
+    const data = samples[sites[i][3]];
+    const url = data.resources?.[0].url || data.video_url || data.srcNoMark;
+    mock.paid = () => Response.json({code:2000,data});
+    const response = await run();
+    const body = await response.text();
+    assert.equal(response.status, 200, sites[i][0]+': '+body);
+    assert.ok(body.includes(url), body);
+  }
+  assert.equal(calls.paid, sites.length);
+  assert.equal(db.prepare('SELECT count(*) n FROM rf_attempt').get().n,0);
 });

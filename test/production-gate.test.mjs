@@ -23,7 +23,7 @@ function setup(t) {
     send:(id=crypto.randomUUID(),site='site',endpoint=path)=>{
       const headers={'cf-connecting-ip':'192.0.2.1','Idempotency-Key':id};
       return redfoxClient(new Request('https://mock.invalid',{headers}),
-        {REDFOX_NETWORK_SECRET:'mock',REDFOX_BUDGET_DB:store},site)('https://redfox.hk'+endpoint,{});
+        {REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'mock',REDFOX_BUDGET_DB:store},site)('https://redfox.hk'+endpoint,{});
     }};
   t.mock.method(globalThis,'fetch',async()=>{calls++;return s.respond()});
   return s;

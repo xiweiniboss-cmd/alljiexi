@@ -13,7 +13,7 @@ const sites = [
   ['youtubejiexisite','youtubejiexisite','https://youtu.be/dQw4w9WgXcQ','youtube']
 ];
 const path='/story/api/parseWork/videoDownload/';
-const bindings={REDFOX_NETWORK_SECRET:'mock',REDFOX_API_KEY:'mock',TURNSTILE_SECRET_KEY:'mock',TURNSTILE_SITE_KEY:'mock'};
+const bindings={REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'mock',REDFOX_API_KEY:'mock',TURNSTILE_SECRET_KEY:'mock',TURNSTILE_SITE_KEY:'mock'};
 const module=(path,contents)=>({path,contents,type:'ESModule'});
 const rootModules=[
   module('mock.mjs',`import {onRequestPost} from './functions/api/parse.js';

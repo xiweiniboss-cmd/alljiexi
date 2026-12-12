@@ -39,7 +39,7 @@ async function run(compatibilityDate) {
     return {
       name:'site'+i, modules:true, compatibilityDate, compatibilityFlags:[],
       d1Databases:{REDFOX_BUDGET_DB:'offline-only'},outboundService,
-      bindings:{REDFOX_NETWORK_SECRET:'test-only'},
+      bindings:{REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'test-only'},
       script:source+`
         let instance;
         Date.now = () => Date.parse('${day}T03:00:00Z');

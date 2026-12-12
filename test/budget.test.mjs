@@ -13,7 +13,7 @@ function fixture(t) {
   let now = Date.parse(day + 'T12:00:00+08:00');
   t.mock.method(Date,'now',() => now);
   const store = budgetDB();
-  const env = {REDFOX_BUDGET_DB:store, REDFOX_NETWORK_SECRET:'simulation'};
+  const env = {REDFOX_BUDGET_DB:store, REDFOX_SHARED_BUDGET:'1', REDFOX_NETWORK_SECRET:'simulation'};
   const client = (network=ip, id=crypto.randomUUID(), site='bilibili') =>
     redfoxClient(request(network,id),env,site);
   let respond = () => Response.json({code:2000});

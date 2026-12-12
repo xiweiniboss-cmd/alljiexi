@@ -1,5 +1,7 @@
 # 跨站 RedFox 成本保护审查
 
+**当前默认关闭共享预算。** 只有显式设置 REDFOX_SHARED_BUDGET=1 才会执行下文的预算检查和记账。默认模式下旧的 D1 绑定、总开关和每日预算均不影响解析与余额查询，站内次数、冷却和验证维持原逻辑。未启用时账本不能反映实际消耗。
+
 ## 数据流与配置
 
 六个 Pages 项目保留原有 PARSE_DB、Turnstile、下载校验及解析日志配置。在六个项目的 **Settings → Bindings** 中，分别增加名为 `REDFOX_BUDGET_DB` 的 D1 绑定，全部选择同一个专用数据库 UUID，并用同一个随机 Secret 填入 `REDFOX_NETWORK_SECRET`。核对六份部署配置中的数据库 UUID 和 Secret 版本。绑定名相同并不能证明底层数据库相同。现有 REDFOX_API_KEY 继续使用。预览使用独立的测试预算库和模拟凭证。
