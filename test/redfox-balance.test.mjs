@@ -84,7 +84,10 @@ test('非 GET 请求返回 405，且不加 CORS 头、不请求上游', async (t
 
 test('查询成功时只返回三个积分数和 checkedAt', async (t) => {
   const mock = t.mock.method(globalThis, 'fetch', async (target, options) => {
-    assert.equal(target, 'https://redfox.hk/story/web/points/api-key/balance');
+    const upstreamUrl = new URL(target);
+    assert.equal(upstreamUrl.origin, 'https://redfox.hk');
+    assert.equal(upstreamUrl.pathname, '/story/web/points/api-key/balance');
+    assert.deepEqual([...upstreamUrl.searchParams.entries()], [['apiKey', KEY]]);
     assert.equal(options.method, 'GET');
     assert.equal(options.redirect, 'manual');
     assert.equal(options.headers.REDFOX_API_KEY, KEY);
