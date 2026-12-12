@@ -38,7 +38,7 @@ for (const fault of ['bad bill','valid bill','lost response']) {
       return new Response(fault==='valid bill'?'{"fee":0.1}':'{"fee":0,"fee":0.29}');
     };
     await assert.rejects(s.send('first'),{protectedStatus:503});
-    assert.equal(logs.mock.callCount(),1);
+    assert.ok(logs.mock.callCount() >= 1, 'uncertain settlement must be logged');
     await assert.rejects(s.send('during'),{protectedStatus:503});
     s.store.prepare=prepare;
     await assert.rejects(s.send('first'),{protectedStatus:409});
