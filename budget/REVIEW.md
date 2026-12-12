@@ -1,5 +1,18 @@
 # 跨站 RedFox 成本保护审查
 
+## RedFox 官方账单接口核验（2026-12-12）
+
+已对照 RedFox 官方 API 文档：
+- 余额查询 `GET /story/web/points/api-key/balance` 要求同时发送 `REDFOX_API_KEY` 请求头和必填的 `apiKey` 查询参数。综合站管理员余额路由已按此要求构造 URL；不要记录完整上游 URL，因为查询参数包含密钥。
+- 消费流水 `GET /story/web/points/api-key/consume-flows` 同样要求 `REDFOX_API_KEY` 请求头和 `apiKey` 查询参数，可选 `pageNum`、`pageSize`。返回的 `data.records` 包含 `gmtCreate`、`points`、`reason`、`reasonDesc`；`points` 示例为负数，表示扣费。
+- 消费流水样例没有请求 ID、本站 `Idempotency-Key`、精确请求 URL 或可与 `rf_attempt` 对应的唯一标识。时间和 `reasonDesc` 可用于人工核账，但不能在并发、分页、重复调用场景下可靠地逐笔自动结算 `rf_attempt.actual`。
+- 因此，不得把消费流水的汇总或相邻时间记录直接写入 `actual`。在供应商提供可验证的逐请求回执或明确关联方案前，收费路径仍须使用已确认的逐请求账单字段；缺少回执时保持熔断关闭。余额和流水接口的免费属性不代表收费解析接口免费。
+- 余额接口查询参数修复不改变生产 D1 配置；`rf_price`、`rf_day` 仍需在人工核实价格和期初余额后单独配置。
+
+官方文档：
+- [余额查询 API](https://redfox.hk/apis/redfox)
+- [接口调用记录查询 API](https://redfox.hk/apis/redfox/API_1792043329817)
+
 ## 数据流与配置
 
 六个 Pages 项目保留原有 PARSE_DB、Turnstile、下载校验及解析日志配置。在六个项目的 **Settings → Bindings** 中，分别增加名为 `REDFOX_BUDGET_DB` 的 D1 绑定，全部选择同一个专用数据库 UUID，并用同一个随机 Secret 填入 `REDFOX_NETWORK_SECRET`。核对六份部署配置中的数据库 UUID 和 Secret 版本。绑定名相同并不能证明底层数据库相同。现有 REDFOX_API_KEY 继续使用。预览使用独立的测试预算库和模拟凭证。
