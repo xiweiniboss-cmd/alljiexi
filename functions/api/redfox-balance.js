@@ -46,7 +46,9 @@ export async function onRequest({ request, env }) {
   if (!apiKey) return reply({ error: '服务未就绪。' }, 503);
   try {
     const guardedFetch = redfoxClient(request, env, 'balance', request.headers.get('cf-ray') || crypto.randomUUID());
-    const upstream = await guardedFetch('https://redfox.hk/story/web/points/api-key/balance', {
+    const balanceUrl = new URL('https://redfox.hk/story/web/points/api-key/balance');
+    balanceUrl.searchParams.set('apiKey', apiKey);
+    const upstream = await guardedFetch(balanceUrl.href, {
       method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(15000),
       headers: { REDFOX_API_KEY: apiKey },
     });
