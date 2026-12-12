@@ -12,11 +12,13 @@
 
 ## 初始化与迁移
 
-1. 审查通过后，在新的专用 D1 应用 schema.sql。首次建库全局开关为关闭；再次执行建表脚本保留已有开关和账本。站点 D1 不需要 DDL。
+1. 审查通过后，在新的专用 D1 依次应用 schema.sql 和 production.sql。单独安装 schema.sql 仅能复现旧版并发策略，无法保证 D1 恢复后停流。首次建库全局开关为关闭；再次执行建表脚本保留已有开关和账本。站点 D1 不需要 DDL。
 2. 先确认这把账户密钥的所有消费者都受同一预算约束。切换前暂停旧付费路径、等待在途请求结束。未受控消费者产生的成本无法由六站的数据库约束。
 3. 历史失败、回退、超时及未结算成本无法可靠还原时，切换当日保持关闭，到下一北京时间自然日使用已核实的期初可用余额启用。不得用成功次数估算历史扣费，也不得按日清账或用 INSERT OR REPLACE 覆盖当日配置。恢复同一版本时重用原库、原网络密钥及同一账本。网络密钥需轮换时，在停止接单并完成核对后的北京时间日界线切换。
 4. 为每个获准日期单独插入 rf_day 行。day 格式为 YYYY-MM-DD，network_limit 初始 30。daily_points 为账户当日允许支出，opening_points 为已核实且扣除了其他承诺支出的期初可用积分，reserve 为保留积分。实际允许上限取 daily_points 与 opening_points − reserve 的较小值。未获分配的新日期自动关闭。发生跨日未出账时，从新日期的期初可用额预扣全部未结算风险。避免根据未经核实的余额自动续配。
-5. 在 rf_price 登记下表所列路径。points 填单次最坏计费单位；全库统一使用一种整数单位，例如百分之一积分。缺少可靠上界的路径保持未登记。不得默认使用测试中的模拟价格或零价。receipt_field 可选，仅填供应商确认表示**本次扣费**的顶层数值字段；receipt_scale 把上游单位换算为账本单位。余额字段不能作为单次扣费。缺少凭证时 actual 保持 NULL。配置字段存在时，按 JSON 数值原文换算，尾数不足一个账本单位时向上取整。负数、非数值、超出安全整数范围或无法可靠读取原文时，预占继续有效，actual 记为 NULL，并在同一 D1 批事务中关闭账户开关，等待核账。
+5. 在 rf_price 登记下表所列路径。points 为单次最坏计费单位。解析路径要求正价，管理员余额查询只有确认免费时才可显式配置为 0。缺少可靠上界的路径保持未登记。全库统一使用一种整数单位，例如百分之一积分。receipt_scale 把本次账单换算为账本单位，不会重新换算历史行。receipt_field 只填供应商确认表示**本次扣费**的顶层数值字段，不能使用余额。生产迁移会拒绝没有字段的收费路径。只有确认免费的余额查询可以使用 NULL 和 0 价格。
+   - 配置字段后要求恰好出现一次，按解码后的 JSON 键比较。只接受无负号的 JSON 数字原文，支持指数，最长 256 字符。沿用原有账本策略，不足一个最小单位的正尾数向上计一个单位，换算结果不得大于 9007199254740991。上线前核实供应商对格式、精度和最坏价格的约定。
+   - 出现重复字段、缺失、无法解析、类型错误或越界时，保留预占，actual 记 NULL，记录 HTTP 状态与关闭全局开关放在同一 D1 批事务中。明确数值 0 可记录，HTTP 或业务错误码本身不能证明免单。响应丢失或确认写入异常时单独尝试关闭开关。若连关停也无法持久化，检查日志中的 shared fuse write unconfirmed，暂停付费流量并核账。D1 恢复后开关可能仍为 1，生产唯一索引会继续阻止所有新许可。
 6. 确认六站均已切换后，才为批准的日期启用 rf_day.enabled，并启用 rf_control 的唯一记录。关闭全局开关可阻止后续预占；已经取得许可的请求可能完成。改价只作用于新预占。
 
 | 接口 | 登记路径 |
@@ -35,12 +37,35 @@ UPDATE rf_day SET enabled=1 WHERE day=?;
 UPDATE rf_control SET enabled=1 WHERE id=1;
 ```
 
+## 生产未决保护
+
+production.sql 在 rf_attempt 上建立全局部分唯一索引 rf_one_unresolved。每笔许可和未决状态是同一条记录。六站合计只有一笔未结算请求可以访问上游，包含余额查询。并发冲突直接返回 429，建议 60 秒后重试。冷却不会清除未决状态。部署前必须确认这个吞吐限制符合要求。
+
+核对 rf_one_unresolved、rf_require_contract、rf_unknown_cost、rf_underpriced 均已安装。生产库只允许在关闭时初始化，若有多笔历史未决需先核账，不可直接删除记录以通过建索引。关停后查询未决记录：
+
+```sql
+SELECT request_id, owner, ordinal, day, site, path, estimated, upstream_http, actual
+FROM rf_attempt WHERE upstream_http IS NULL AND actual IS NULL;
+```
+
+若确认与关停写入同时失败，未决行本身阻止跨站、重启及跨日申请。不要通过超时解锁。暂停所有付费入口，关闭 rf_control，核实供应商流水、停机前在途及最终费用，按 request_id、owner、ordinal 和未结条件单笔登记已验证的 actual。已确认未发送时须有独立证据。再次核对日预算、余额及所有未结状态后才允许开启。不得虚构 HTTP 状态或以 NULL 推定免单。
+
 ## 核账与回滚
 
-rate_counter 原业务键的 n 表示已结算本站次数。rf_attempt 的行数是已授权尝试的保守上界；upstream_http 非空表示已收到上游响应，NULL 包括未发送和响应不确定两种情况。estimated 是预占，actual 只记录可验证账单。容量检查按每条记录的较大值累计，确认失败和低于预占的账单均不自动退款。若收到高于配置上界的实际扣费，D1 触发器会在同一语句中关闭全局开关。按供应商对账单检查差额和在途请求后由管理员决定是否重新开放。没有可信价格上界时，应用无法保证第三方最终账单。
+rate_counter 原业务键的 n 表示已结算本站次数。仅在本实例已确定未开始 fetch，且预占后跨日或信号已取消时，才按 owner、操作和序号撤销该笔未确认预占。无账单字段的旧路径跨日未发送时仍保留历史预占，按确定未发送记录 0 并解除未决锁。rf_attempt 的行数是可能发出的调用次数的保守上界；upstream_http 非空表示已收到上游响应，NULL 包括未发送和响应不确定两种情况。estimated 是预占，actual 只记录可验证账单。容量检查按每条记录的较大值累计，确认失败和低于预占的账单均不自动退款。若收到高于配置上界的实际扣费，D1 触发器会在同一语句中关闭全局开关。按供应商对账单检查差额和在途请求后由管理员决定是否重新开放。没有可信价格上界时，应用无法保证第三方最终账单。
 
 回滚时先将 rf_control.enabled 置 0，等待已许可请求结束。旧版本忽略此开关，恢复旧代码前必须暂停旧付费入口或撤下旧实例的 RedFox 密钥。免费通道可以继续运行。保留预算 D1、当日配置、价格、网络密钥及原站点 D1。再次启用时沿用已有账本，核对未确认支出和站点剩余次数后再开放。任何迁移与回滚操作均未在生产执行。
 
 ## 离线复验
 
 使用 Node 24。在各修改仓库运行 `node --import ./test/helpers/offline.mjs --test test/*.test.mjs`。将六个审查分支按仓库原名放在同一父目录后，在 alljiexi 运行 `node --test budget/test/cross-sites.mjs`。TikTok 回归可用相邻 alljiexi 的 offline.mjs 作 preload。默认 fetch 拒绝外部网络，测试注册模拟响应。SQLite 执行 D1 兼容 SQL；本次未使用远程 D1、真实 RedFox 或生产时钟做验证。
+
+
+专项复验需将六个仓库放在同一父目录。在 youtubejiexisite 执行 npm ci 和 npm run build，Pages 使用 npm run build 和输出目录 dist，避免将测试具名导出直接作为 Worker 入口。在父目录安装 miniflare@5.20261208.1（仅测试工具，无需部署依赖），再在 alljiexi 执行以下命令。模拟器使用临时 D1 和本地 outboundService，项目未在仓库固定 Pages compatibility_date 和 flags，测试日期不能代替实际部署配置。
+
+```sh
+npm test
+node --test budget/test/cross-sites.mjs
+node budget/test/workers.mjs
+node budget/test/pages-workers.mjs
+```
