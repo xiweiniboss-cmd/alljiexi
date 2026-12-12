@@ -80,5 +80,5 @@ export async function onRequestPost({ request, env }) {
       if (e.protectedStatus) throw e;
       return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
     }
-  });
+  }, admission.cooldownUntil);
 }
