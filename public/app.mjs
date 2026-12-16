@@ -167,12 +167,3 @@ pasteBtn.addEventListener('click', async () => {
     show('warn', [el('p', 'r-head', '浏览器没允许读取剪贴板，请长按输入框手动粘贴。')]);
   }
 });
-
-/* ---------- 主题 ---------- */
-const root = document.documentElement;
-$('themeBtn').addEventListener('click', () => {
-  const cur = root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const next = cur === 'dark' ? 'light' : 'dark';
-  root.setAttribute('data-theme', next);
-  try { localStorage.setItem('alljiexi_theme', next); } catch {}
-});
