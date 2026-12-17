@@ -13,6 +13,7 @@
 <meta property="og:description" content="粘贴任意平台的分享文字，自动识别并解析，或打开对应的解析站。">
 <link rel="stylesheet" href="app.css?v=2">
 <link rel="stylesheet" href="/skins.css">
+<link rel="stylesheet" href="/pet/pet.css">
 <script src="/skins.js"></script>
 <script defer src="/closure-motion.js"></script>
 </head>
@@ -53,7 +54,7 @@
       </form>
     </section>
 
-    <section class="sites">
+    <section class="sites" id="sites">
       <h2>全部解析站</h2>
       <ul class="grid" id="grid"></ul>
     </section>
@@ -64,7 +65,7 @@
         <li>识别只在你的浏览器里完成，点击「开始解析」后，本站解析的作品链接会发送给 RedFox。</li>
         <li>跳转到独立解析站时，链接会通过网址的 <code>#</code> 部分带过去，在目标站预填。</li>
         <li>只支持公开内容。私密、仅好友可见、已删除的作品解析不出来。</li>
-        <li>某个站解析失败，可以在那个站底部点「反馈」告诉我们。</li>
+        <li>解析遇到问题，可以去对应分站点击可露希尔桌宠，联系站长。</li>
       </ul>
     </section>
   </main>
@@ -79,8 +80,22 @@
     </div>
     <a class="skin-credit" href="https://prts.wiki/w/可露希尔" target="_blank" rel="noopener noreferrer">《明日方舟》可露希尔 · 画师 Liyu黎 ↗</a>
   </fieldset>
+  <label id="petSetting" hidden><input type="checkbox" id="showPet" checked> 显示可露希尔桌宠</label>
+</div>
+<div id="pet" hidden>
+  <button type="button" id="petButton" aria-label="可露希尔，查看解析帮助" aria-expanded="false" aria-controls="petHelp" title="点我查看帮助，拖动可以换位置">
+    <img alt="" width="324" height="274" fetchpriority="low">
+    <canvas width="324" height="274" hidden></canvas>
+  </button>
+  <div id="petHelp" hidden>
+    <strong>可露希尔</strong>
+    <button type="button" aria-label="关闭帮助">×</button>
+    <p></p>
+    <a href="#sites">选择解析站</a>
+  </div>
 </div>
 <noscript><p class="noscript">需要开启 JavaScript 才能自动识别。也可以直接点上面的站点卡片。</p></noscript>
 <script type="module" src="app.mjs?v=4"></script>
+<script type="module" src="/pet/pet.mjs"></script>
 </body>
 </html>
