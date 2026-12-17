@@ -1,4 +1,4 @@
-import { openFeedback } from './feedback.mjs';
+import { openFeedback } from './feedback.mjs?v=3';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');

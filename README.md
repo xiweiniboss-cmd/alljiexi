@@ -14,7 +14,7 @@ Cloudflare Pages 使用仓库根目录，输出目录为 `public/`，无需构�
 
 点击桌宠或说明中的「在线反馈」打开文字对话。页面只提交反馈框内容，不读取解析框。会话 ID 保存在本地，鉴权凭据使用 30 天的 HttpOnly Cookie。新会话和验证过期后发送消息使用同一 Turnstile 组件，验证用途为 `feedback`。
 
-`functions/api/chat/[route].js` 复用 allfeedback 的 `PARSE_DB`（D1 parse_log），依赖已有的 chat_sessions、chat_messages、chat_presence、rate_counter 和 blocklist 表。站长在 allfeedback 在线对话中查看和回复来源为 `alljiexi` 的消息。当前总入口未绑定附件桶，聊天界面仅支持文字。测试使用内存数据库，test/helpers/chat.sql 来自 allfeedback 的聊天表迁移。
+`functions/api/chat/[route].js` 复用 allfeedback 的 `PARSE_DB`（D1 parse_log），依赖已有的 chat_sessions、chat_messages、chat_presence、rate_counter 和 blocklist 表。站长在 allfeedback 在线对话中查看和回复来源为 `alljiexi` 的消息。每条反馈可附加一个不超过 20 MB 的图片或视频。优先使用 FEEDBACK_BUCKET，未绑定时通过 allfeedback 的 `/api/attachment` 访问同一 R2 桶。两端以共享 D1 中的一次性授权核对操作、文件和上传类型，有效期 60 秒。测试使用内存数据库，test/helpers/chat.sql 来自 allfeedback 的聊天表迁移。
 
 ## 改站点
 

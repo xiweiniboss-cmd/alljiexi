@@ -44,5 +44,18 @@
 #chatText { min-height: 72px; max-height: 25dvh; }
 #chatError { font-size: 14px; color: var(--err); }
 .chat-foot { margin-top: 12px; }
-#chatSend { flex: none; }
+#chatSend { flex: none; order: 0; margin-left: auto; }
 #chatSend:disabled { cursor: wait; opacity: .7; }
+#attachFile { gap: 6px; padding: 0 10px; font-size: 14px; }
+#chatPreview:not([hidden]) { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+#chatThumb :is(img,video) { display: block; width: 86px; height: 60px; border-radius: 7px; object-fit: contain; background: var(--bg); }
+#chatFilename { font-size: 13px; overflow-wrap: anywhere; max-height: 60px; overflow: auto; }
+#removeFile { flex: none; margin-left: auto; width: 36px; height: 36px; font-size: 20px; color: var(--text); background: var(--raised); border: none; border-radius: 50%; cursor: pointer; }
+.chat-message :is(img,video) { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; margin: 5px 0; }
+.chat-message:has(a) { width: 275px; }
+.chat-message a { display: block; font-size: 13px; color: inherit; text-underline-offset: 3px; }
+@media (max-width: 360px) {
+  .chat-foot { gap: 5px; }
+  #chatForm { padding: 10px; }
+  #chatSend { padding: 0 10px; }
+}

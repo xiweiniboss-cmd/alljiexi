@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequest } from '../functions/api/chat/[route].js';
 
-test('在线反馈验证用途、同源、会话隔离、站长回复与已读状态', async t => {
+function setup(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(readFileSync(new URL('helpers/chat.sql', import.meta.url), 'utf8'));
@@ -20,10 +20,15 @@ test('在线反馈验证用途、同源、会话隔离、站长回复与已读�
   const origin = 'https://alljiexi.pages.dev';
   const call = (path, cookie = '', data, source = origin) => onRequest({ env,
     request: new Request(origin + '/api/chat/' + path, {
-      method: data ? 'POST' : 'GET', body: JSON.stringify(data),
-      headers: { Cookie: cookie, Origin: source, 'CF-Connecting-IP': '203.0.113.42', 'Content-Type': 'application/json' },
+      method: data ? 'POST' : 'GET', body: data instanceof FormData ? data : JSON.stringify(data),
+      headers: { Cookie: cookie, Origin: source, 'CF-Connecting-IP': '203.0.113.42', ...(data instanceof FormData ? {} : { 'Content-Type': 'application/json' }) },
     }),
   });
+  return { db, call, env };
+}
+
+test('在线反馈验证用途、同源、会话隔离、站长回复与已读状态', async t => {
+  const { db, call } = setup(t);
   const verify = { success: true, hostname: 'alljiexi.pages.dev', action: 'parse' };
   t.mock.method(globalThis, 'fetch', () => Response.json(verify));
   const data = { body: '解析问题', turnstile: 'test' };
@@ -53,4 +58,42 @@ test('在线反馈验证用途、同源、会话隔离、站长回复与已读�
   assert.equal(db.prepare('SELECT unread_user FROM chat_sessions').get().unread_user, 0);
   db.exec("UPDATE chat_sessions SET site='other'");
   assert.equal((await (await call(path, cookie)).json()).exists, false);
+});
+
+test('附件只允许真实媒体、有效会话和限定文件的一次性授权', async t => {
+  const { db, call } = setup(t);
+  const png = new Uint8Array([137,80,78,71,13,10,26,10,0,0]);
+  const form = new FormData();
+  form.set('turnstile', 'test');
+  form.set('image', new File(['<svg>'], 'bad.png', { type: 'image/png' }));
+  assert.equal((await call('send', '', form)).status, 400);
+  form.set('image', new File([png], 'test.png', { type: 'image/png' }));
+  const grants = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      return Response.json({ success: true, hostname: 'alljiexi.pages.dev', action: 'feedback' });
+    }
+    assert.equal(url, 'https://allfeedback.pages.dev/api/attachment');
+    const { headers, method, body } = options;
+    const token = headers.get('Authorization').slice(7);
+    const key = headers.get('X-Chat-Key');
+    const grant = ['alljiexi-file', token, method, key, headers.get('Content-Type') || ''].join(':');
+    assert.ok(db.prepare('DELETE FROM rate_counter WHERE k=? AND exp>? RETURNING n').get(grant, Date.now()));
+    grants.push(token);
+    if (method === 'PUT') {
+      assert.deepEqual(new Uint8Array(await body.arrayBuffer()), png);
+      return new Response(null, { status: 204 });
+    }
+    return new Response(png, { headers: { 'X-Object-Size': String(png.length), 'X-Object-Type': 'image/png' } });
+  });
+  const sent = await call('send', '', form);
+  assert.equal(sent.status, 200);
+  const { sessionId, message } = await sent.json();
+  assert.equal(message.attName, 'test.png');
+  const path = 'file?' + new URLSearchParams({ sid: sessionId, key: message.attKey });
+  assert.equal((await call(path)).status, 403);
+  const file = await call(path, sent.headers.get('set-cookie'));
+  assert.equal(file.headers.get('Content-Type'), 'image/png');
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), png);
+  assert.equal(new Set(grants).size, 2);
 });

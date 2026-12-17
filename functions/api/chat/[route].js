@@ -1,3 +1,4 @@
+import { attachmentBucket } from '../../../lib/attachment-bucket.js';
 import { createLiveChat } from '../../../lib/live-chat.js';
 
 const chat = createLiveChat('alljiexi');
@@ -10,7 +11,7 @@ export async function onRequest({ request, env }) {
     return await chat.handle(request, {
       PARSE_DB: env.PARSE_DB,
       TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
-      FEEDBACK_BUCKET: env.FEEDBACK_BUCKET,
+      FEEDBACK_BUCKET: env.FEEDBACK_BUCKET ?? attachmentBucket(env.PARSE_DB),
     }) ?? new Response(null, { status: 404 });
   } catch {
     return unavailable();
