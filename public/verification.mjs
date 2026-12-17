@@ -26,7 +26,7 @@ function loadTurnstile() {
   return loading;
 }
 
-export async function verifyVisitor(container, signal) {
+export async function verifyVisitor(container, signal, action = 'parse') {
   const api = await loadTurnstile();
   signal.throwIfAborted();
   let widget;
@@ -39,7 +39,7 @@ export async function verifyVisitor(container, signal) {
       signal.addEventListener('abort', abort, { once: true });
       timer = setTimeout(fail, 300000);
       widget = api.render(container, {
-        sitekey: container.dataset.sitekey, action: 'parse', size: 'flexible',
+        sitekey: container.dataset.sitekey, action, size: action === 'feedback' && container.clientWidth < 300 ? 'compact' : 'flexible',
         callback: resolve, 'error-callback': fail, 'expired-callback': fail, 'timeout-callback': fail,
       });
     });

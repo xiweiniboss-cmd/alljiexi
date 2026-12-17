@@ -1,9 +1,7 @@
-import { detect } from '../detect.mjs';
+import { openFeedback } from './feedback.mjs';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');
-const help = document.querySelector('#petHelp');
-const link = help.querySelector('a');
 const toggle = document.querySelector('#showPet');
 const image = pet.querySelector('img');
 const still = pet.querySelector('canvas');
@@ -16,18 +14,6 @@ toggle.checked = settings.visible !== false;
 
 function save() {
   try { localStorage.setItem(key, JSON.stringify(settings)); } catch {}
-}
-
-function closeHelp() {
-  help.hidden = true;
-  button.setAttribute('aria-expanded', 'false');
-}
-
-function positionHelp() {
-  const { top, bottom } = pet.getBoundingClientRect();
-  const spaceBelow = innerHeight - bottom;
-  help.classList.toggle('below', top < spaceBelow);
-  help.style.maxHeight = Math.max(0, Math.max(top, spaceBelow) - 16) + 'px';
 }
 
 const actions = document.querySelector('#form .row');
@@ -47,7 +33,6 @@ function place() {
       : row.top - 8 - r.bottom;
     pet.style.translate = '0 ' + offset + 'px';
   }
-  if (!help.hidden) positionHelp();
 }
 
 const idle = '/pet/idle.webp';
@@ -81,7 +66,6 @@ reduced.addEventListener('change', () => {
 toggle.onchange = () => {
   settings.visible = toggle.checked;
   save();
-  closeHelp();
   pet.hidden = true;
   if (toggle.checked) reset();
   else {
@@ -108,7 +92,6 @@ button.onpointermove = e => {
   const dy = e.clientY - drag.y;
   if (!moved && Math.hypot(dx, dy) < 6) return;
   moved = true;
-  closeHelp();
   const r = drag.rect;
   const x = Math.max(8 - r.left, Math.min(dx, innerWidth - r.right - 8));
   const y = Math.max(12 - r.top, Math.min(dy, innerHeight - r.bottom - 12));
@@ -128,24 +111,9 @@ button.onlostpointercapture = e => {
 
 button.onclick = e => {
   if (moved && e.detail) return;
-  if (!help.hidden) return closeHelp();
   if (!reduced.matches) {
     clearTimeout(timer);
     image.src = interact;
   }
-  const result = detect(document.querySelector('#input').value);
-  help.querySelector('p').textContent = result.ok
-    ? '博士，' + result.site.name + '链接解析有问题？到分站再点我，就能联系站长啦。'
-    : '博士，把分享链接粘进输入框就能识别平台。需要反馈？选个分站再点我吧。';
-  link.href = result.ok ? result.site.url : '#sites';
-  link.textContent = result.ok ? '前往' + result.site.name + '分站 ↗' : '选择解析站 ↓';
-  help.hidden = false;
-  positionHelp();
-  button.setAttribute('aria-expanded', 'true');
+  openFeedback();
 };
-help.querySelector('button').onclick = () => { closeHelp(); button.focus(); };
-link.onclick = closeHelp;
-document.addEventListener('click', e => { if (!pet.contains(e.target)) closeHelp(); });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !help.hidden) { closeHelp(); button.focus(); }
-});

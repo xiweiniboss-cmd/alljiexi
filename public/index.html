@@ -13,7 +13,7 @@
 <meta property="og:description" content="粘贴任意平台的分享文字，自动识别并解析，或打开对应的解析站。">
 <link rel="stylesheet" href="app.css?v=2">
 <link rel="stylesheet" href="/skins.css">
-<link rel="stylesheet" href="/pet/pet.css">
+<link rel="stylesheet" href="/pet/pet.css?v=2">
 <script src="/skins.js"></script>
 <script defer src="/closure-motion.js"></script>
 </head>
@@ -65,7 +65,7 @@
         <li>识别只在你的浏览器里完成，点击「开始解析」后，本站解析的作品链接会发送给 RedFox。</li>
         <li>跳转到独立解析站时，链接会通过网址的 <code>#</code> 部分带过去，在目标站预填。</li>
         <li>只支持公开内容。私密、仅好友可见、已删除的作品解析不出来。</li>
-        <li>解析遇到问题，可以去对应分站点击可露希尔桌宠，联系站长。</li>
+        <li>解析遇到问题？点击可露希尔桌宠或<button id="openFeedback" type="button">在线反馈</button>，直接联系站长。</li>
       </ul>
     </section>
   </main>
@@ -83,19 +83,32 @@
   <label id="petSetting" hidden><input type="checkbox" id="showPet" checked> 显示可露希尔桌宠</label>
 </div>
 <div id="pet" hidden>
-  <button type="button" id="petButton" aria-label="可露希尔，查看解析帮助" aria-expanded="false" aria-controls="petHelp" title="点我查看帮助，拖动可以换位置">
+  <button type="button" id="petButton" aria-label="可露希尔，在线反馈" aria-haspopup="dialog" aria-controls="feedback" title="点我联系站长，拖动可以换位置">
     <img alt="" width="324" height="274" fetchpriority="low">
     <canvas width="324" height="274" hidden></canvas>
+    <span id="unread" hidden></span>
   </button>
-  <div id="petHelp" hidden>
-    <strong>可露希尔</strong>
-    <button type="button" aria-label="关闭帮助">×</button>
-    <p></p>
-    <a href="#sites">选择解析站</a>
-  </div>
 </div>
+<dialog id="feedback" aria-labelledby="feedbackTitle">
+  <div class="chat-head">
+    <div><strong id="feedbackTitle">在线反馈</strong><div id="presence">正在连接站长…</div></div>
+    <button type="button" aria-label="关闭在线反馈" id="closeFeedback">×</button>
+  </div>
+  <div id="conversation" role="log" aria-label="对话记录" tabindex="0">
+    <div class="chat-message" id="welcome">博士，遇到什么问题啦？告诉我平台和出错的步骤，站长会在这里回复你。</div>
+  </div>
+  <form id="chatForm">
+    <textarea id="chatText" rows="2" maxlength="2000" aria-label="反馈内容" placeholder="描述问题，或粘贴相关链接…" required></textarea>
+    <div id="chatVerification"></div>
+    <div id="chatError" role="alert"></div>
+    <div class="chat-foot">
+      <span>用同一浏览器回来查看回复</span>
+      <button class="btn primary" id="chatSend" type="submit">发送</button>
+    </div>
+  </form>
+</dialog>
 <noscript><p class="noscript">需要开启 JavaScript 才能自动识别。也可以直接点上面的站点卡片。</p></noscript>
-<script type="module" src="app.mjs?v=4"></script>
-<script type="module" src="/pet/pet.mjs"></script>
+<script type="module" src="app.mjs?v=5"></script>
+<script type="module" src="/pet/pet.mjs?v=2"></script>
 </body>
 </html>

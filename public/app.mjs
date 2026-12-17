@@ -1,7 +1,7 @@
 import { SITES } from './sites.mjs';
 import { detect, targetHref } from './detect.mjs';
 
-import { verifyVisitor } from './verification.mjs';
+import { verifyVisitor } from './verification.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
 const input = $('input');

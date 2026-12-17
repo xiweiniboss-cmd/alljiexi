@@ -4,11 +4,17 @@
 
 ## 部署
 
-Cloudflare Pages 使用仓库根目录，输出目录为 `public/`，无需构建命令。根目录下的 `functions/api/parse.js` 提供解析接口。在 Pages 项目的环境变量中添加加密的 `REDFOX_API_KEY` 后重新部署。预览和生产环境分别配置。生产环境还需配置加密的 `TURNSTILE_SECRET_KEY`，与首页的公开 sitekey 配对，并绑定已有 `rate_counter(k,n,last,exp)` 表的 D1 数据库为 `PARSE_DB`。总入口只接受来自 alljiexi.pages.dev、用途为 parse 的验证。
+Cloudflare Pages 使用仓库根目录，输出目录为 `public/`，无需构建命令。根目录下的 `functions/api/parse.js` 提供解析接口。在 Pages 项目的环境变量中添加加密的 `REDFOX_API_KEY` 后重新部署。预览和生产环境分别配置。生产环境还需配置加密的 `TURNSTILE_SECRET_KEY`，与首页的公开 sitekey 配对，并绑定已有 `rate_counter(k,n,last,exp)` 表的 D1 数据库为 `PARSE_DB`。解析接口只接受来自 alljiexi.pages.dev、用途为 parse 的验证。
 
 五个站内解析平台共用额度，每个 IP（IPv6 按 `/64`）在北京时间（`Asia/Shanghai`，UTC+8）每个自然日最多成功解析 30 次。以请求通过验证后尝试取得额度的日期为准。调用上游前原子记录 60 秒冷却，冷却跨零点继续生效。拿到可用媒体后才原子增加成功次数，上游失败或无媒体只触发冷却。用完后接口返回 HTTP `429` 和 `Retry-After`。上线沿用当日已有计数，次日零点按新规则从零开始，无需迁移 D1。
 
 `functions/api/redfox-balance.js` 提供只读的 RedFox 余额查询，供运营汇总使用，不面向页面。除 `REDFOX_API_KEY` 外，还需配置加密的 `BALANCE_TOKEN`。请求须为 GET，并在 `Authorization: Bearer` 中携带该令牌。
+
+## 桌宠在线反馈
+
+点击桌宠或说明中的「在线反馈」打开文字对话。页面只提交反馈框内容，不读取解析框。会话 ID 保存在本地，鉴权凭据使用 30 天的 HttpOnly Cookie。新会话和验证过期后发送消息使用同一 Turnstile 组件，验证用途为 `feedback`。
+
+`functions/api/chat/[route].js` 复用 allfeedback 的 `PARSE_DB`（D1 parse_log），依赖已有的 chat_sessions、chat_messages、chat_presence、rate_counter 和 blocklist 表。站长在 allfeedback 在线对话中查看和回复来源为 `alljiexi` 的消息。当前总入口未绑定附件桶，聊天界面仅支持文字。测试使用内存数据库，test/helpers/chat.sql 来自 allfeedback 的聊天表迁移。
 
 ## 改站点
 
