@@ -1,0 +1,18 @@
+import { createLiveChat } from '../../../lib/live-chat.js';
+
+const chat = createLiveChat('alljiexi');
+
+export async function onRequest({ request, env }) {
+  const unavailable = () => Response.json({ ok: false, error: '在线反馈暂不可用，请稍后再试' },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  if (!env.TURNSTILE_SECRET_KEY || new URL(request.url).hostname !== 'alljiexi.pages.dev') return unavailable();
+  try {
+    return await chat.handle(request, {
+      PARSE_DB: env.PARSE_DB,
+      TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+      FEEDBACK_BUCKET: env.FEEDBACK_BUCKET,
+    }) ?? new Response(null, { status: 404 });
+  } catch {
+    return unavailable();
+  }
+}
