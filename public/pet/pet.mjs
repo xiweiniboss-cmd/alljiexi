@@ -1,4 +1,4 @@
-import { openFeedback } from './feedback.mjs?v=3';
+import { togglePrompt, closePrompt, positionPrompt } from './feedback.mjs?v=4';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');
@@ -33,6 +33,7 @@ function place() {
       : row.top - 8 - r.bottom;
     pet.style.translate = '0 ' + offset + 'px';
   }
+  positionPrompt();
 }
 
 const idle = '/pet/idle.webp';
@@ -64,6 +65,7 @@ reduced.addEventListener('change', () => {
   if (image.complete && image.naturalWidth) displayImage();
 });
 toggle.onchange = () => {
+  closePrompt();
   settings.visible = toggle.checked;
   save();
   pet.hidden = true;
@@ -91,6 +93,7 @@ button.onpointermove = e => {
   const dx = e.clientX - drag.x;
   const dy = e.clientY - drag.y;
   if (!moved && Math.hypot(dx, dy) < 6) return;
+  if (!moved) closePrompt();
   moved = true;
   const r = drag.rect;
   const x = Math.max(8 - r.left, Math.min(dx, innerWidth - r.right - 8));
@@ -115,5 +118,5 @@ button.onclick = e => {
     clearTimeout(timer);
     image.src = interact;
   }
-  openFeedback();
+  togglePrompt();
 };

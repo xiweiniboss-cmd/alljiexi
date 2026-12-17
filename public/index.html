@@ -13,7 +13,7 @@
 <meta property="og:description" content="粘贴任意平台的分享文字，自动识别并解析，或打开对应的解析站。">
 <link rel="stylesheet" href="app.css?v=2">
 <link rel="stylesheet" href="/skins.css">
-<link rel="stylesheet" href="/pet/pet.css?v=3">
+<link rel="stylesheet" href="/pet/pet.css?v=4">
 <script src="/skins.js"></script>
 <script defer src="/closure-motion.js"></script>
 </head>
@@ -65,7 +65,7 @@
         <li>识别只在你的浏览器里完成，点击「开始解析」后，本站解析的作品链接会发送给 RedFox。</li>
         <li>跳转到独立解析站时，链接会通过网址的 <code>#</code> 部分带过去，在目标站预填。</li>
         <li>只支持公开内容。私密、仅好友可见、已删除的作品解析不出来。</li>
-        <li>解析遇到问题？点击可露希尔桌宠或<button id="openFeedback" type="button">在线反馈</button>，直接联系站长。</li>
+        <li>解析遇到问题？点击可露希尔桌宠或<button id="openFeedback" class="cl-prompt-cta" type="button">在线反馈</button>，直接联系站长。</li>
       </ul>
     </section>
   </main>
@@ -83,42 +83,53 @@
   <label id="petSetting" hidden><input type="checkbox" id="showPet" checked> 显示可露希尔桌宠</label>
 </div>
 <div id="pet" hidden>
-  <button type="button" id="petButton" aria-label="可露希尔，在线反馈" aria-haspopup="dialog" aria-controls="feedback" title="点我联系站长，拖动可以换位置">
+  <button type="button" id="petButton" aria-label="可露希尔，在线反馈" aria-haspopup="dialog" aria-controls="petPrompt" aria-expanded="false" title="点我联系站长，拖动可以换位置">
     <img alt="" width="324" height="274" fetchpriority="low">
     <canvas width="324" height="274" hidden></canvas>
     <span id="unread" hidden></span>
   </button>
+  <div id="petPrompt" class="cl-prompt" role="dialog" aria-label="可露希尔提示" hidden>
+    <div class="cl-prompt-top">
+      <span class="cl-prompt-name">可露希尔 · 工程部</span>
+      <button type="button" class="cl-prompt-x" id="closePrompt" aria-label="收起提示">×</button>
+    </div>
+    <p class="cl-prompt-text" id="promptText"></p>
+    <div class="cl-prompt-foot">
+      <span class="cl-online-tag"><i aria-hidden="true"></i><span>检测状态…</span></span>
+      <button type="button" class="cl-prompt-cta" id="startFeedback">我需要反馈</button>
+    </div>
+  </div>
 </div>
 <dialog id="feedback" aria-labelledby="feedbackTitle">
-  <div class="chat-head">
-    <div><strong id="feedbackTitle">在线反馈</strong><div id="presence">正在连接站长…</div></div>
-    <button type="button" aria-label="关闭在线反馈" id="closeFeedback">×</button>
+  <div class="cl-chat-head">
+    <div class="cl-chat-head-info">
+      <h3 id="feedbackTitle">在线反馈</h3>
+      <div class="cl-chat-head-sub"><span class="cl-online-tag"><i aria-hidden="true"></i><span id="presence">正在连线…</span></span></div>
+    </div>
+    <button type="button" class="cl-chat-x" id="closeFeedback" aria-label="关闭对话"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
-  <div id="conversation" role="log" aria-label="对话记录" tabindex="0">
-    <div class="chat-message" id="welcome">博士，遇到什么问题啦？告诉我平台和出错的步骤，可附上截图或录屏。用同一浏览器回来查看站长回复。</div>
+  <div id="conversation" class="cl-chat-msgs" role="log" aria-label="对话记录" tabindex="0">
+    <div class="chat-message" id="welcome">博士好！我是可露希尔。遇到解析失败、保存不了或还有水印，直接发文字或截图就行。站长在线时会实时回复你，暂离时也可以留言。用同一浏览器回来查看回复吧！</div>
   </div>
-  <form id="chatForm">
-    <textarea id="chatText" rows="2" maxlength="2000" aria-label="反馈内容" placeholder="描述问题，或粘贴相关链接…"></textarea>
+  <div class="cl-chat-quick" id="quick" hidden>
+    <button type="button" class="cl-quick-btn" id="attachLink">+ 附带当前解析链接</button>
+  </div>
+  <div class="cl-chat-pick" id="chatPreview" hidden>
+    <div id="chatThumb"></div>
+    <span id="chatFilename"></span>
+    <button type="button" id="removeFile" aria-label="移除附件">移除</button>
+  </div>
+  <div id="chatVerification"></div>
+  <div id="chatError" role="alert"></div>
+  <form class="cl-compose" id="chatForm" novalidate>
+    <button type="button" class="cl-img-btn" id="attachFile" aria-label="发送图片或视频" title="发送图片或视频（≤ 20 MB，支持直接粘贴截图）"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
     <input type="file" id="chatFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,image/avif,image/bmp,video/mp4,video/webm,video/quicktime,video/ogg,video/x-matroska,video/x-m4v,video/3gpp,video/3gpp2">
-    <div id="chatPreview" hidden>
-      <div id="chatThumb"></div>
-      <span id="chatFilename"></span>
-      <button type="button" id="removeFile" aria-label="移除附件">×</button>
-    </div>
-    <div id="chatVerification"></div>
-    <div id="chatError" role="alert"></div>
-    <div class="chat-foot">
-      <button class="btn" type="button" id="attachFile">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 4 4 5-6 4 5"/></svg>
-        图片或视频
-      </button>
-      <span>≤ 20 MB</span>
-      <button class="btn primary" id="chatSend" type="submit">发送</button>
-    </div>
+    <textarea id="chatText" aria-label="反馈内容" rows="1" maxlength="2000" placeholder="请输入反馈的问题......"></textarea>
+    <button type="submit" id="chatSend">发送</button>
   </form>
 </dialog>
 <noscript><p class="noscript">需要开启 JavaScript 才能自动识别。也可以直接点上面的站点卡片。</p></noscript>
 <script type="module" src="app.mjs?v=5"></script>
-<script type="module" src="/pet/pet.mjs?v=3"></script>
+<script type="module" src="/pet/pet.mjs?v=4"></script>
 </body>
 </html>

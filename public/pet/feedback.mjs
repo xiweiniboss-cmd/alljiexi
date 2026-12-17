@@ -1,3 +1,4 @@
+import { detect } from '../detect.mjs';
 import { verifyVisitor } from '../verification.mjs?v=2';
 
 const $ = id => document.getElementById(id);
@@ -6,7 +7,17 @@ const log = $('conversation');
 const input = $('chatText');
 const send = $('chatSend');
 const error = $('chatError');
-const presence = $('presence');
+const prompt = $('petPrompt');
+const petButton = $('petButton');
+const quick = $('quick');
+const source = $('input');
+const lines = [
+  '博士，遇到什么问题了吗？',
+  '解析卡壳还是保存不了？跟我说说，我帮你接通站长！',
+  'Hello~ 博士，需要在线联系站长排查问题吗？',
+  '设备出故障了？点下面直接连线，工程部随时待命！',
+];
+let line = 0;
 const badge = $('unread');
 const verification = $('chatVerification');
 verification.dataset.sitekey = $('verification').dataset.sitekey;
@@ -15,8 +26,10 @@ const attach = $('attachFile');
 const remove = $('removeFile');
 const preview = $('chatPreview');
 let previewUrl;
+let attachment;
 
 function clearFile() {
+  attachment = null;
   picker.value = '';
   preview.hidden = true;
   $('chatThumb').replaceChildren();
@@ -46,8 +59,22 @@ remove.onclick = () => {
   error.textContent = '';
   attach.focus();
 };
-picker.onchange = () => {
-  const file = picker.files[0];
+picker.onchange = () => selectFile(picker.files[0]);
+input.addEventListener('paste', event => {
+  if (send.disabled) return;
+  const file = Array.from(event.clipboardData?.files || []).find(f => f.type.startsWith('image/'));
+  if (file) {
+    event.preventDefault();
+    selectFile(file);
+  }
+});
+input.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && innerWidth >= 720) {
+    event.preventDefault();
+    $('chatForm').requestSubmit();
+  }
+});
+function selectFile(file) {
   error.textContent = '';
   if (!file) return clearFile();
   if (!file.size || file.size > 20 * 1024 * 1024 || !picker.accept.split(',').includes(file.type)) {
@@ -56,11 +83,12 @@ picker.onchange = () => {
     return;
   }
   if (previewUrl) URL.revokeObjectURL(previewUrl);
+  attachment = file;
   previewUrl = URL.createObjectURL(file);
   $('chatThumb').replaceChildren(mediaElement(file.type, previewUrl, file.name));
   $('chatFilename').textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB';
   preview.hidden = false;
-};
+}
 
 const key = 'alljiexi_chat_id';
 let sid = '';
@@ -94,9 +122,24 @@ async function request(path, options) {
   return data;
 }
 
+function updateStatus(label, online = false) {
+  for (const tag of document.querySelectorAll('.cl-online-tag')) {
+    tag.classList.toggle('on', online);
+    tag.querySelector('span').textContent = label;
+  }
+}
+
 function showPresence(data) {
-  presence.textContent = data.adminOnline ? '站长在线' : '站长暂离，可以留言';
-  presence.classList.toggle('online', data.adminOnline);
+  const minutes = data.adminLastSeenMinutesAgo;
+  let label = '站长暂离，可以留言';
+  if (data.adminOnline) label = '站长在线 · 可实时回复';
+  else if (Number.isFinite(minutes) && minutes >= 0) {
+    if (minutes < 1) label = '站长刚刚在线';
+    else if (minutes < 60) label = '站长 ' + minutes + ' 分钟前在线';
+    else if (minutes < 1440) label = '站长 ' + Math.floor(minutes / 60) + ' 小时前在线';
+    else label = '站长 ' + Math.floor(minutes / 1440) + ' 天前在线';
+  }
+  updateStatus(label, data.adminOnline);
 }
 
 function unread(count) {
@@ -147,7 +190,7 @@ function stopPolling() {
 
 async function poll() {
   stopPolling();
-  if (document.hidden || send.disabled || (!sid && !dialog.open)) return;
+  if (document.hidden || send.disabled || (!sid && !dialog.open && prompt.hidden)) return;
   const controller = reading = new AbortController();
   const signal = controller.signal;
   try {
@@ -169,22 +212,86 @@ async function poll() {
     }
   } catch {
     if (!signal.aborted) {
-      presence.classList.remove('online');
-      presence.textContent = '连接中断，正在重试…';
+      updateStatus('连接中断，正在重试…');
     }
   } finally {
     if (!signal.aborted) pollTimer = setTimeout(poll, dialog.open ? (sid ? 4500 : 20000) : 30000);
   }
 }
 
-export function openFeedback() {
+export function positionPrompt() {
+  if (prompt.hidden) return;
+  const rect = petButton.getBoundingClientRect();
+  const height = prompt.offsetHeight;
+  const below = rect.top < height + 18 && innerHeight - rect.bottom > rect.top;
+  prompt.classList.toggle('below', below);
+  const top = below ? rect.bottom + 8 : rect.top - height - 8;
+  const offset = Math.max(10 - top, Math.min(0, innerHeight - top - height - 10));
+  prompt.style.translate = '0 ' + offset + 'px';
+}
+
+export function closePrompt() {
+  if (prompt.hidden) return;
+  prompt.hidden = true;
+  petButton.setAttribute('aria-expanded', 'false');
+  if (!sid) stopPolling();
+}
+
+export function togglePrompt() {
+  if (!prompt.hidden) return closePrompt();
+  $('promptText').textContent = lines[line++ % lines.length];
+  prompt.hidden = false;
+  petButton.setAttribute('aria-expanded', 'true');
+  positionPrompt();
+  poll();
+}
+
+new ResizeObserver(positionPrompt).observe(prompt);
+$('closePrompt').onclick = () => { closePrompt(); petButton.focus(); };
+document.addEventListener('click', event => {
+  if (!$('pet').contains(event.target)) closePrompt();
+});
+document.addEventListener('keydown', event => {
+  if (!prompt.hidden && event.key === 'Escape') {
+    closePrompt();
+    petButton.focus();
+  }
+});
+
+$('attachLink').onclick = () => {
+  if (send.disabled) return;
+  const raw = detect(source.value).url;
+  if (!raw) return;
+  const draft = input.value.trim();
+  const combined = draft ? draft + '\n' + raw : '这条链接有问题：' + raw + '\n';
+  if (combined.length > input.maxLength) {
+    error.textContent = '附带链接后内容超过 2000 字，请先精简反馈。';
+    return;
+  }
+  error.textContent = '';
+  input.value = combined;
+  quick.hidden = true;
+  input.focus();
+};
+
+function openFeedback() {
+  if (!prompt.hidden) petButton.focus({ preventScroll: true });
+  closePrompt();
+  const url = detect(source.value).url;
+  quick.hidden = !url || input.value.includes(url);
   dialog.showModal();
+  input.focus({ preventScroll: true });
   unread(0);
   log.scrollTop = log.scrollHeight;
   poll();
 }
 
-$('openFeedback').onclick = openFeedback;
+$('startFeedback').onclick = $('openFeedback').onclick = openFeedback;
+dialog.onclick = event => {
+  if (event.target !== dialog) return;
+  const r = dialog.getBoundingClientRect();
+  if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+};
 $('closeFeedback').onclick = () => dialog.close();
 dialog.onclose = () => {
   dialog.querySelectorAll('video').forEach(video => video.pause());
@@ -202,7 +309,7 @@ window.addEventListener('storage', e => {
 $('chatForm').onsubmit = async e => {
   e.preventDefault();
   const body = input.value.trim();
-  const file = picker.files[0];
+  const file = attachment;
   if (send.disabled) return;
   if (!body && !file) {
     error.textContent = '请填写反馈内容或选择图片、视频。';
