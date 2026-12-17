@@ -306,6 +306,7 @@ window.addEventListener('storage', e => {
   }
 });
 
+let pendingSend;
 $('chatForm').onsubmit = async e => {
   e.preventDefault();
   const body = input.value.trim();
@@ -339,7 +340,12 @@ $('chatForm').onsubmit = async e => {
     } else {
       options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) };
     }
+    if (!pendingSend || pendingSend.sid !== sid || pendingSend.body !== body || pendingSend.file !== file) {
+      pendingSend = { sid, body, file, key: crypto.randomUUID() };
+    }
+    options.headers = { ...options.headers, 'Idempotency-Key': pendingSend.key };
     const data = await request('send', options);
+    pendingSend = null;
     clearFile();
     input.value = '';
     if (sid !== data.sessionId) setSession(data.sessionId);

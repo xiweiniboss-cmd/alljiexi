@@ -97,3 +97,40 @@ test('附件只允许真实媒体、有效会话和限定文件的一次性授�
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()), png);
   assert.equal(new Set(grants).size, 2);
 });
+
+test('保存已提交但确认丢失，已认证重试复用原消息及未读数', async t => {
+  const { db, env, call } = setup(t);
+  t.mock.method(globalThis, 'fetch', () => Response.json({
+    success:true, hostname:'alljiexi.pages.dev', action:'feedback',
+  }));
+  const first = await call('send','',{ body:'initial', turnstile:'mock' });
+  const { sessionId } = await first.json();
+  const prepare = env.PARSE_DB.prepare;
+  env.PARSE_DB.prepare = sql => {
+    const stmt = prepare(sql);
+    if (sql.includes('INSERT INTO chat_submit')) {
+      const bind = stmt.bind;
+      stmt.bind = (...args) => ({ run() {
+        bind(...args).run();
+        throw new Error('lost acknowledgement');
+      } });
+    }
+    return stmt;
+  };
+  const send = body => {
+    db.exec("UPDATE rate_counter SET last=0 WHERE k LIKE 'chat:%'");
+    const origin = 'https://alljiexi.pages.dev';
+    return onRequest({ env, request:new Request(origin+'/api/chat/send',{
+      method:'POST',body:JSON.stringify({sessionId,body}),headers:{
+        Origin:origin, Cookie:first.headers.get('set-cookie'), 'Content-Type':'application/json',
+        'CF-Connecting-IP':'203.0.113.42', 'Idempotency-Key':'retry-user',
+      },
+    }) });
+  };
+  const result = await (await send('next')).json();
+  assert.equal(result.ok,true);
+  assert.deepEqual((await (await send('next')).json()).message,result.message);
+  assert.equal((await send('different')).ok,false);
+  assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get().n,2);
+  assert.equal(db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,2);
+});
