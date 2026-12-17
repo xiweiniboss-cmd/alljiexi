@@ -72,9 +72,12 @@ const quotaSync = (() => {
     refresh();
   }
 
+  // 服务端验证 10 秒，单次 RedFox 25 秒，另留额度结算与网络余量。
+  const parseTimeoutMs = 60000;
+
   // 仅在本地校验和人机验证通过后创建。读完响应体之前，结算结果仍未知。
   function begin(controller = new AbortController()) {
-    const timer = setTimeout(() => controller.abort(), 40000);
+    const timer = setTimeout(() => controller.abort(), parseTimeoutMs);
     let unknown = true;
     return {
       signal: controller.signal,
