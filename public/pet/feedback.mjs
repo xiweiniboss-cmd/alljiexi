@@ -321,6 +321,14 @@ $('chatForm').onsubmit = async e => {
   input.readOnly = true;
   error.textContent = '';
   try {
+    if (!pendingSend || pendingSend.sid !== sid || pendingSend.body !== body || pendingSend.file !== file) {
+      pendingSend = { sid, body, file, key: crypto.randomUUID() };
+    }
+    const attempt = pendingSend;
+    if (!attempt.sid && !attempt.prepared) {
+      await request('prepare', { method: 'POST' });
+      attempt.prepared = true;
+    }
     let turnstile = '';
     if (Date.now() >= verifiedUntil) {
       checking = new AbortController();
@@ -330,6 +338,7 @@ $('chatForm').onsubmit = async e => {
       checking = null;
     }
     send.textContent = file ? '上传中…' : '发送中…';
+    if (attempt.sid !== sid) throw new Error('Session changed');
     const fields = { sessionId: sid, body, turnstile };
     let options;
     if (file) {
@@ -340,10 +349,8 @@ $('chatForm').onsubmit = async e => {
     } else {
       options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields) };
     }
-    if (!pendingSend || pendingSend.sid !== sid || pendingSend.body !== body || pendingSend.file !== file) {
-      pendingSend = { sid, body, file, key: crypto.randomUUID() };
-    }
-    options.headers = { ...options.headers, 'Idempotency-Key': pendingSend.key };
+    options.headers = { ...options.headers, 'Idempotency-Key': attempt.key };
+    if (!attempt.sid) options.headers['X-Chat-First'] = '1';
     const data = await request('send', options);
     pendingSend = null;
     clearFile();
@@ -355,9 +362,10 @@ $('chatForm').onsubmit = async e => {
     if (!after) append(data.message);
   } catch (err) {
     verifiedUntil = 0;
+    if (err.code === 'CHAT_START_EXPIRED' && pendingSend) pendingSend.prepared = false;
     if (err.name !== 'AbortError') {
       error.textContent = err.public ? err.message : err.name === 'VerificationError'
-        ? '人机验证未完成，请重试' : '未确认发送结果，请检查对话记录后再试';
+        ? '人机验证未完成，请重试' : '发送结果未确认。请保留当前页面和原内容，重新点击发送以确认。';
     }
   } finally {
     checking = null;

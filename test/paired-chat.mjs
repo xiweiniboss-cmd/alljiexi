@@ -145,3 +145,40 @@ test('first send retry needs original credentials and never duplicates a session
   assert.equal(db.db.prepare('SELECT count(*) n FROM chat_sessions').get().n,1);
   assert.equal(db.db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,1);
 });
+
+for (const direct of [true, false]) test((direct ? 'direct' : 'relay') + ' replay at cooldown and all daily limits', async t => {
+  const { send, db, bucket } = setup(t, direct);
+  const put = t.mock.method(bucket, 'put');
+  const counters = () => db.db.prepare("SELECT k,n,last FROM rate_counter WHERE k LIKE 'chat%' ORDER BY k").all();
+  const first = await send(png, 'image/png', '', '', 'initial');
+  const { sessionId, message } = await first.json();
+  const cookie = first.headers.get('Set-Cookie');
+  const retry = (key, bytes = png) => send(bytes, 'image/png', sessionId, cookie, key);
+  const before = counters();
+  assert.deepEqual((await (await retry('initial')).json()).message, message);
+  assert.deepEqual(counters(), before);
+  assert.equal((await retry('new')).status, 429);
+  // The next upload is the twentieth. Its receipt remains confirmable.
+  db.db.exec("UPDATE rate_counter SET last=0 WHERE k LIKE 'chat:%'; UPDATE rate_counter SET n=19 WHERE k LIKE 'chat_up:%'");
+  const twentieth = await retry('last-upload');
+  assert.equal(twentieth.status, 200);
+  const final = (await twentieth.json()).message;
+  const atLimit = counters();
+  assert.equal(atLimit.find(r=>r.k.startsWith('chat_up:')).n,20);
+  assert.deepEqual((await (await retry('last-upload')).json()).message, final);
+  assert.equal((await retry('last-upload', Uint8Array.of(...png,1))).status,409);
+  assert.deepEqual(counters(),atLimit);
+  db.db.exec("UPDATE rate_counter SET last=0 WHERE k LIKE 'chat:%'");
+  const rejected = await retry('extra');
+  assert.equal(rejected.status,429);
+  assert.match((await rejected.json()).error,/图片\/视频/);
+  db.db.exec("UPDATE rate_counter SET n=120 WHERE k LIKE 'chat:%'; UPDATE rate_counter SET n=10 WHERE k LIKE 'chat_sess:%'");
+  const capped = counters();
+  assert.deepEqual((await (await send(png,'image/png','',cookie,'initial')).json()).message,message);
+  assert.deepEqual((await (await retry('last-upload')).json()).message,final);
+  assert.deepEqual(counters(),capped);
+  assert.equal((await retry('new-message')).status,429);
+  assert.equal(put.mock.callCount(),2);
+  assert.equal(db.db.prepare('SELECT count(*) n FROM chat_messages').get().n,2);
+  assert.equal(db.db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,2);
+});

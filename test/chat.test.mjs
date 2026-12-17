@@ -134,3 +134,56 @@ test('保存已提交但确认丢失，已认证重试复用原消息及未读�
   assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get().n,2);
   assert.equal(db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,2);
 });
+
+test('首条消息完整响应丢失后凭预先签发的 Cookie 和重新验证恢复，拒绝冒用、改文及过期凭据', async t => {
+  const { env, db, call } = setup(t);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const origin = 'https://alljiexi.pages.dev';
+  const prepare = () => call('prepare', '', {});
+  assert.equal((await call('prepare', '', {}, 'https://example.org')).status, 403);
+  const initial = await prepare();
+  assert.deepEqual(await initial.json(), { ok: true });
+  const cookie = initial.headers.get('Set-Cookie');
+  assert.match(cookie, /^__Host-chat_start=.*; Path=\/; Max-Age=900; HttpOnly; Secure; SameSite=Strict$/);
+  assert.equal(db.prepare('SELECT count(*) n FROM chat_sessions').get().n, 0);
+  const other = (await prepare()).headers.get('Set-Cookie');
+  const verify = { success: true, hostname: 'alljiexi.pages.dev', action: 'feedback' };
+  t.mock.method(globalThis, 'fetch', () => Response.json(verify));
+  const send = (Cookie, body = 'first', turnstile = 'mock') => onRequest({ env,
+    request: new Request(origin + '/api/chat/send', {
+      method: 'POST', headers: { Origin: origin, Cookie, 'Idempotency-Key': 'first-attempt',
+        'X-Chat-First': '1', 'Content-Type':'application/json', 'CF-Connecting-IP':'203.0.113.42' },
+      body: JSON.stringify({ body, turnstile }),
+    }),
+  });
+  assert.equal((await send('')).status, 409);
+  assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get().n, 0);
+  // Discard the entire first response including its Set-Cookie.
+  assert.equal((await send(cookie)).status, 200);
+  const counts = () => db.prepare("SELECT k,n,last FROM rate_counter WHERE k LIKE 'chat%' ORDER BY k").all();
+  const before = counts();
+  for (const r of [await send(''), await send(other), await send(cookie,'changed'), await send(cookie,'first','')]) {
+    assert.equal(r.ok, false);
+    assert.equal(r.headers.get('Set-Cookie'), null);
+    const data = await r.json();
+    assert.equal(data.sessionId, undefined);
+    assert.equal(data.message, undefined);
+  }
+  verify.action = 'parse';
+  assert.equal((await send(cookie)).status, 403);
+  verify.action = 'feedback';
+  const replay = await send(cookie);
+  assert.equal(replay.status, 200);
+  const data = await replay.json();
+  assert.equal(data.token, undefined);
+  assert.equal(data.message.body, 'first');
+  assert.equal(data.sessionId, db.prepare('SELECT id FROM chat_sessions').get().id);
+  assert.equal((await call('messages?sessionId='+data.sessionId,cookie)).status,403);
+  assert.equal((await call('messages?sessionId='+data.sessionId,replay.headers.get('Set-Cookie'))).status,200);
+  now += 900001;
+  assert.equal((await send(cookie)).status,409);
+  assert.deepEqual(counts(),before);
+  assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get().n,1);
+  assert.equal(db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,1);
+});
