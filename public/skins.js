@@ -2,11 +2,11 @@
 (() => {
   const key = 'jx-skin-v1';
   const root = document.documentElement;
-  const colors = new Map([['closure', '#0b0c19'], ['dark', '#121519'], ['paper', '#f4eedc']]);
+  const colors = new Map([['rossi', '#eaf6ff'], ['closure', '#0b0c19'], ['dark', '#121519'], ['paper', '#f4eedc']]);
   const theme = document.querySelector('meta[name="theme-color"]');
   function apply(value) {
-    root.dataset.skin = colors.has(value) ? value : 'closure';
-    root.dataset.theme = root.dataset.skin === 'paper' ? 'light' : 'dark';
+    root.dataset.skin = colors.has(value) ? value : 'rossi';
+    root.dataset.theme = ['paper', 'rossi'].includes(root.dataset.skin) ? 'light' : 'dark';
     theme.content = colors.get(root.dataset.skin);
     const control = document.querySelector('#skins input[value="' + root.dataset.skin + '"]');
     if (control) control.checked = true;
@@ -17,7 +17,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     apply(root.dataset.skin);
     document.getElementById('themeBtn').addEventListener('click', () => {
-      const next = {closure:'dark', dark:'paper', paper:'closure'}[root.dataset.skin];
+      const next = {closure:'dark', dark:'paper', paper:'rossi', rossi:'closure'}[root.dataset.skin];
       document.querySelector('#skins input[value="' + next + '"]').click();
     });
     document.getElementById('skins').addEventListener('change', event => {
