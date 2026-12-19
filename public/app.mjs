@@ -149,6 +149,7 @@ function shortUrl(u) {
 
 let pending;
 function cancelParse() {
+  window.JxVideoSave?.reset?.();
   clearTimeout(t);
   pending?.abort();
   pending = undefined;
@@ -206,7 +207,7 @@ async function run(navigate) {
             if (source.protocol === 'https:' && !source.port && cdns.some(host => source.hostname.endsWith('.' + host))) {
               const save = el('button', 'btn', '下载视频');
               save.type = 'button';
-              save.onclick = () => window.JxVideoSave.start(item.url, r.site.id + '-' + (index + 1) + '.mp4');
+              save.onclick = () => window.JxVideoSave.start(item.url, r.site.id + '-' + (index + 1) + '.mp4', {trigger:save});
               li.append(' ', save);
             }
           }
