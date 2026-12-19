@@ -200,9 +200,23 @@ async function run(navigate) {
           a.rel = 'noopener noreferrer';
           const li = el('li');
           li.append(a);
+          if (item.label === '视频' && window.JxVideoSave) {
+            const source = new URL(item.url);
+            const cdns = ['douyinvod.com', 'douyinpic.com', 'kwaicdn.com', 'kwaivod.com', 'kwai.net', 'xhscdn.com', 'bilivideo.com', 'bilivideo.cn', 'googlevideo.com'];
+            if (source.protocol === 'https:' && !source.port && cdns.some(host => source.hostname.endsWith('.' + host))) {
+              const save = el('button', 'btn', '下载视频');
+              save.type = 'button';
+              save.onclick = () => window.JxVideoSave.start(item.url, r.site.id + '-' + (index + 1) + '.mp4');
+              li.append(' ', save);
+            }
+          }
           list.append(li);
         });
-        show('ok', [head, el('p', 'r-head', data.title || '解析完成'), list]);
+        const nodes = [head, el('p', 'r-head', data.title || '解析完成'), list];
+        if (data.items.some(item => item.label === '视频' || item.label === '媒体')) {
+          nodes.push(el('p', 'r-tip', '原站限制下载时，可前往分站重新解析，查看下载进度并保存视频。'), go);
+        }
+        show('ok', nodes);
       } catch (error) {
         if (pending === controller) show('err', [el('p', 'r-head', error.name === 'VerificationError' ? '人机验证未完成，请重新点击「开始解析」。' : '未能取得解析结果，请重试或前往分站。'), go]);
       } finally {

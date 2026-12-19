@@ -26,6 +26,10 @@ function loadTurnstile() {
   return loading;
 }
 
+function warmVerification() { loadTurnstile().catch(() => {}); }
+document.getElementById('input').addEventListener('focus', warmVerification, {once:true});
+document.getElementById('pasteBtn').addEventListener('pointerdown', warmVerification, {once:true});
+
 export async function verifyVisitor(container, signal, action = 'parse') {
   const api = await loadTurnstile();
   signal.throwIfAborted();

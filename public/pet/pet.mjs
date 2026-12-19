@@ -41,6 +41,7 @@ const interact = '/pet/interact.webp';
 let timer;
 function reset() {
   clearTimeout(timer);
+  if (document.documentElement.dataset.skin === 'rossi') return;
   if (toggle.checked && image.getAttribute('src') !== idle) image.src = idle;
 }
 
@@ -76,6 +77,8 @@ toggle.onchange = () => {
   }
 };
 document.querySelector('#petSetting').hidden = false;
+// 海岸主题隐藏桌宠，切换到可见主题时才加载。
+new MutationObserver(reset).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
 reset();
 window.addEventListener('resize', place);
 window.addEventListener('scroll', place, { passive: true });
