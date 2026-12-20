@@ -39,7 +39,8 @@ function resources(data) {
   return [...found.values()];
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(context) {
+  const { request, env } = context;
   if (request.headers.get('Origin') !== new URL(request.url).origin) return reply({}, 403);
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return reply({}, 415);
   const body = await request.json().catch(() => null);
@@ -56,7 +57,7 @@ export async function onRequestPost({ request, env }) {
   if (admission instanceof Response) return admission;
   return withSuccessSlot(env.PARSE_DB, admission.key, DAILY_PARSE_LIMIT, async () => {
     try {
-      const guardedFetch = redfoxClient(request, env, 'alljiexi', url.href);
+      const guardedFetch = redfoxClient(request, env, 'alljiexi', url.href, context);
       const upstream = await guardedFetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
         method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25000),
         headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },

@@ -182,7 +182,7 @@ async function run(navigate) {
         controller.signal.throwIfAborted();
         show('ok', [head, el('p', 'r-tip', '正在解析…')]);
         attempt = quotaSync.begin(controller);
-        const response = await fetch('/api/parse', {
+        const response = await (globalThis.JxParseFetch || fetch)('/api/parse', {
           method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: r.url, turnstile: token }), signal: controller.signal,
         });

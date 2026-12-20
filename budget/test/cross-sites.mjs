@@ -202,15 +202,13 @@ for (const [time, failure, wait] of [
 ]) {
   test('Kuaishou '+failure+' after 20s starting at '+time, async t => {
     const f = await exhausted(t, time);
-    // The fallback resolves the link again before starting the 20s HTML timer.
-    const resolveMs = failure === 'timeout' ? 0 : 5000;
-    f.mock.link = n => {
-      if (n === 2) f.advance(resolveMs);
-      return missing();
-    };
+    // A canonical work URL needs no link resolution. Keep the same total
+    // elapsed time by simulating a delayed shared budget decision.
+    const decisionMs = failure === 'timeout' ? 0 : 1000;
+    if (decisionMs) delayQuery(f.store, /INSERT INTO rf_attempt/, () => f.advance(decisionMs));
     let aborted = false;
     f.mock.page = signal => {
-      f.advance(20000 - resolveMs);
+      f.advance(20000 - decisionMs);
       aborted = signal.aborted;
       if (failure === 'timeout') {
         signal.throwIfAborted();
@@ -264,7 +262,7 @@ test('Kuaishou replay after cooldown returns 409 before free fallback', async t 
   f.advance(60000);
   f.mock.page = () => Response.json({srcNoMark:media});
   await checkError(await run('same'), 409, /请勿重复提交/, 60);
-  assert.deepEqual([f.calls.paid,f.calls.page,f.calls.links], [1,0,2]);
+  assert.deepEqual([f.calls.paid,f.calls.page,f.calls.links], [1,0,0]);
   checkSlot(f.locals[ks], Date.now(), 1);
 });
 
@@ -299,7 +297,7 @@ test('Kuaishou parallel requests at 29 successes keep the last slot until a free
   assert.ok(responses.every(r => r.status === 429));
   assert.equal(waits.filter(w => w === '60').length, 7);
   assert.equal(waits.filter(w => w === '43140').length, 1);
-  assert.deepEqual([f.calls.page,f.calls.links], [2,4]);
+  assert.deepEqual([f.calls.page,f.calls.links], [2,0]);
   checkSlot(local, Date.now(), 29);
   f.advance(60000);
   f.mock.page = () => Response.json({srcNoMark:media});
@@ -312,7 +310,7 @@ test('Kuaishou parallel requests at 29 successes keep the last slot until a free
   assert.equal(denied.status, 429);
   assert.match((await denied.json()).error, /今日解析次数已用完/);
   assert.equal(denied.headers.get('Retry-After'), '43020');
-  assert.deepEqual([f.calls.page,f.calls.links], [3,6]);
+  assert.deepEqual([f.calls.page,f.calls.links], [3,0]);
 });
 
 test('默认模式下六站均可直连上游，无需开通共享预算或写入预占', async t => {
