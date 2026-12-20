@@ -53,7 +53,7 @@ export async function onRequestPost(context) {
   }
   const key = env.REDFOX_API_KEY?.trim();
   if (!key) return reply({ error: '解析服务暂不可用，请稍后重试。' }, 503);
-  const admission = await checkAdmission(request, env, body.turnstile);
+  const admission = await checkAdmission(request, env, body.turnstile, url.href, context);
   if (admission instanceof Response) return admission;
   return withSuccessSlot(env.PARSE_DB, admission.key, DAILY_PARSE_LIMIT, async () => {
     try {
@@ -75,8 +75,8 @@ export async function onRequestPost(context) {
       const items = resources(data);
       if (!items.length) return reply({ error: '没有找到可打开的媒体。' }, 422);
       const result = reply({ title: String(data.title || data.desc || '').slice(0, 200), items });
-      const rejected = await recordParseSuccess(env.PARSE_DB, admission);
-      return rejected ?? result;
+      const rejected = admission.task.renew ? null : await recordParseSuccess(env.PARSE_DB, admission);
+      return rejected ?? admission.task.finish(result);
     } catch (e) {
       if (e.protectedStatus) throw e;
       return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
