@@ -14,7 +14,7 @@ function page(t, api, documentElements={}) {
     return api(opts);
   };
   runInNewContext(readFileSync(new URL('../public/video-save.js',import.meta.url),'utf8'),{
-    window,document:{getElementById:id=>documentElements[id],createElement:()=>({remove(){this.removed=true},setAttribute(){}}),head:{append(){}}},navigator:{},fetch,Response,DOMException,Date,TextDecoder,setTimeout,clearTimeout
+    window,location:{href:'https://site.test/'},document:{getElementById:id=>documentElements[id],createElement:()=>({remove(){this.removed=true},setAttribute(){}}),head:{append(){}}},navigator:{},fetch,Response,URL,DOMException,Date,TextDecoder,setTimeout,clearTimeout
   });
   return {run:window.JxParseFetch,requests:()=>calls,reports,listeners};
 }
@@ -65,23 +65,28 @@ test('POST reuse is exact, ignores verification token changes and lets an aborte
 
 test('a link edit removes the recovery action, an unchanged task can renew once',async t=>{
   const calls=[];
-  let notice;
+  let notice, pending;
   const linkInput=Object.assign(new EventTarget(),{value:'same'});
-  const parseBtn={after:node=>{notice=node}};
+  const parseBtn={after:node=>{notice=node},click(){ pending=submit(); }};
+  function submit(){
+    const op=p.run.begin(linkInput.value);
+    return op.fetch('/api/parse?url='+linkInput.value).finally(op.finish);
+  }
   const p=page(t,opts=>{
     calls.push(opts.headers['X-Jx-Renew']);
-    return Response.json({ok:true},{headers:opts.headers['X-Jx-Renew']?{'X-Jx-Refreshed':'1'}:{'X-Jx-Renew':'test','X-Jx-Valid-For':'200000'}});
+    return Response.json({ok:true},{headers:opts.headers['X-Jx-Renew']?{'X-Jx-Refreshed':'1'}:{'X-Jx-Renew':'test','X-Jx-Server-Time':String(Date.now()),'X-Jx-Valid-For':'200000'}});
   },{linkInput,parseBtn});
-  await p.run(path);
-  p.run.invalidate(true);
+  await submit();
+  p.run.download()('expired');
   assert.ok(notice.textContent.includes('刷新'));
   linkInput.value='new';
   linkInput.dispatchEvent(new Event('input'));
   assert.ok(notice.removed);
-  await p.run(path+'2');
-  p.run.invalidate(true);
-  await p.run(path+'2');
-  p.run.invalidate(true);
-  await p.run(path+'2');
+  await submit();
+  p.run.download()('expired');
+  notice.onclick();
+  await pending;
+  p.run.download()('expired');
+  await submit();
   assert.deepEqual(calls,[undefined,undefined,'test',undefined]);
 });

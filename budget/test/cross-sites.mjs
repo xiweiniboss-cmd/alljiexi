@@ -18,6 +18,13 @@ const sites = [
 const ks = sites.findIndex(([repo]) => repo === 'kuaishoujiexi');
 const yt = sites.findIndex(([repo]) => repo === 'youtubejiexisite');
 const media = 'https://v.kwaicdn.com/example.mp4';
+const samples = {
+  douyin: {video_url:'https://v26.douyinvod.com/a.mp4'},
+  bilibili: {resources:[{url:'https://upos-sz.bilivideo.com/a.mp4',type:'video'}]},
+  kuaishou: {srcNoMark:media},
+  xhs: {video_url:'https://sns-video-qc.xhscdn.com/a.mp4'},
+  youtube: {resources:[{url:'https://rr1.googlevideo.com/videoplayback?id=1',type:'video'}]},
+};
 const missing = () => new Response('', {status:404});
 
 async function fixture(t, time = '12:00:00', shared = true) {
@@ -39,14 +46,14 @@ async function fixture(t, time = '12:00:00', shared = true) {
     const link = String(url);
     if (link === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
       calls.verify++;
-      return Response.json({success:true,hostname:'alljiexi.pages.dev',action:'parse'});
+      return Response.json({success:!mock.reject,hostname:'alljiexi.pages.dev',action:'parse'});
     }
     if (allowed.has(link)) { calls.paid++; return mock.paid(); }
     if (link === sites[ks][2] && init.headers?.Accept === 'text/html') {
       calls.page++;
       return mock.page(init.signal);
     }
-    if (link === media || (!shared && link === 'https://v26.douyinvod.com/a.mp4')) { calls.media++; return missing(); }
+    if (link === media || ((!shared || mock.probe) && link === samples.douyin.video_url)) { calls.media++; return missing(); }
     if (sites.some(([, ,input])=>link===input)) { calls.links++; return mock.link(calls.links); }
     unexpected.push(link);
     throw Error('Unregistered external fetch');
@@ -62,13 +69,13 @@ async function fixture(t, time = '12:00:00', shared = true) {
     const origin='https://'+domain+'.pages.dev';
     const env={...common, PARSE_DB:locals[i]};
     const headers={'cf-connecting-ip':'2001:db8:1:2::'+(i+1),'Content-Type':'application/json', Origin:origin};
-    if (repo==='alljiexi') return ()=>onRequestPost({env:{...env,TURNSTILE_SECRET_KEY:'mock'},
-      request:new Request(origin+'/api/parse',{method:'POST',headers:{...headers,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({url:input,turnstile:'mock'})})});
+    if (repo==='alljiexi') return (id=crypto.randomUUID(),extra={})=>onRequestPost({env:{...env,TURNSTILE_SECRET_KEY:'mock'},
+      request:new Request(origin+'/api/parse',{method:'POST',headers:{...headers,...extra,'Idempotency-Key':id},body:JSON.stringify({url:input,turnstile:'mock'})})});
     const file=new URL('../../../'+repo+'/_worker.js',import.meta.url);
     const canonical=readFileSync(new URL('../client.mjs',import.meta.url),'utf8').split('\nexport {')[0];
     assert(readFileSync(file,'utf8').endsWith(canonical),'budget client drift in '+repo);
     const worker=(await import(file)).default;
-    return (id=crypto.randomUUID())=>worker.fetch(new Request(origin+'/api/parse?url='+encodeURIComponent(input),{headers:{...headers,'Idempotency-Key':id}}),env,{waitUntil(){}});
+    return (id=crypto.randomUUID(),extra={})=>worker.fetch(new Request(origin+'/api/parse?url='+encodeURIComponent(input),{headers:{...headers,...extra,'Idempotency-Key':id}}),mock.reject ? {...env,TURNSTILE_SITE_KEY:'mock',TURNSTILE_SECRET_KEY:'mock'} : env,{waitUntil(){}});
   }));
   return {handlers, db, store, locals, mock, calls, advance, start};
 }
@@ -316,13 +323,6 @@ test('Kuaishou parallel requests at 29 successes keep the last slot until a free
 test('默认模式下六站均可直连上游，无需开通共享预算或写入预占', async t => {
   const {handlers, db, calls, mock} = await fixture(t, '12:00:00', false);
   db.exec('UPDATE rf_control SET enabled=0; DELETE FROM rf_day');
-  const samples = {
-    douyin: {video_url:'https://v26.douyinvod.com/a.mp4'},
-    bilibili: {resources:[{url:'https://upos-sz.bilivideo.com/a.mp4',type:'video'}]},
-    kuaishou: {srcNoMark:media},
-    xhs: {video_url:'https://sns-video-qc.xhscdn.com/a.mp4'},
-    youtube: {resources:[{url:'https://rr1.googlevideo.com/videoplayback?id=1',type:'video'}]},
-  };
   for (const [i,run] of handlers.entries()) {
     const data = samples[sites[i][3]];
     const url = data.resources?.[0].url || data.video_url || data.srcNoMark;
@@ -335,3 +335,66 @@ test('默认模式下六站均可直连上游，无需开通共享预算或写�
   assert.equal(calls.paid, sites.length);
   assert.equal(db.prepare('SELECT count(*) n FROM rf_attempt').get().n,0);
 });
+
+async function renewal(t, i) {
+  const f = await fixture(t);
+  const local = f.locals[i].db;
+  f.mock.probe = true;
+  local.exec('CREATE TABLE media_guard(k TEXT PRIMARY KEY, exp INTEGER NOT NULL)');
+  f.db.exec("UPDATE rf_price SET receipt_field='fee',receipt_scale=100");
+  f.mock.paid = () => Response.json({code:2000,fee:0.01,data:samples[sites[i][3]]});
+  const send = ticket => f.handlers[i](crypto.randomUUID(),{'X-Jx-Task':'1','X-Turnstile-Token':'mock',...ticket && {'X-Jx-Renew':ticket}});
+  const first = await send();
+  assert.equal(first.status,200,await first.text());
+  const id = first.headers.get('X-Jx-Renew');
+  assert.ok(id);
+  assert.equal(Number(first.headers.get('X-Jx-Server-Time')),f.start);
+  assert.equal(Number(first.headers.get('X-Jx-Valid-For')),3600000);
+  const retry = () => send(id);
+  const totals = () => ({...f.db.prepare('SELECT count(*) n,sum(estimated) held,sum(actual) paid,count(upstream_http) confirmed FROM rf_attempt').get()});
+  const usage = () => local.prepare("SELECT sum(n) n FROM rate_counter WHERE k NOT LIKE 'rf_hold:%'").get().n;
+  return {...f,retry,totals,usage};
+}
+
+for (const [i,[repo]] of sites.entries()) test(repo+' normal + concurrent renewal: one site debit, two billed calls', async t=>{
+  const f = await renewal(t,i);
+  f.mock.reject = true;
+  const denied = await f.retry();
+  assert.equal(denied.status,403);
+  assert.equal(denied.headers.get('X-Jx-Renew-State'),'unconsumed');
+  assert.equal(f.calls.paid,1);
+  f.mock.reject = false;
+  const pair = await Promise.all([f.retry(),f.retry()]);
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,409]);
+  const accepted = pair.find(r=>r.ok);
+  assert.equal(accepted.headers.get('X-Jx-Refreshed'),'1');
+  assert.equal(accepted.headers.get('X-Jx-Renew'),null);
+  assert.equal((await f.retry()).status,409);
+  assert.equal(f.usage(),1);
+  assert.equal(f.calls.paid,2);
+  assert.deepEqual(f.totals(),{n:2,held:4,paid:2,confirmed:2});
+});
+
+for (const mode of ['budget','delete acknowledgement lost','upstream 429','unknown receipt','transport loss']) {
+  test('renewal remains closed after '+mode, async t=>{
+    const i = sites.length - 1;
+    const f = await renewal(t,i);
+    if (mode==='budget') f.db.exec('UPDATE rf_day SET daily_points=2');
+    if (mode==='delete acknowledgement lost') delayQuery(f.locals[i],/DELETE FROM media_guard/,()=>{throw Error('ack lost');});
+    if (mode==='upstream 429') f.mock.paid = () => Response.json({fee:0},{status:429});
+    if (mode==='unknown receipt') f.mock.paid = () => Response.json({code:4001});
+    if (mode==='transport loss') f.mock.paid = () => {throw Error('lost');};
+    const response = await f.retry();
+    assert.ok(!response.ok);
+    if (['budget','upstream 429'].includes(mode)) assert.equal(response.status,429);
+    assert.equal(response.headers.get('X-Jx-Renew-State'),null);
+    assert.equal(response.headers.get('X-Jx-Renew'),null);
+    assert.equal((await f.retry()).status,409);
+    const n = ['budget','delete acknowledgement lost'].includes(mode) ? 1 : 2;
+    assert.equal(f.calls.paid,n);
+    assert.equal(f.usage(),1);
+    assert.deepEqual(f.totals(),{n,held:n*2,paid:1,confirmed:mode==='transport loss'?1:n});
+    if (['unknown receipt','transport loss'].includes(mode))
+      assert.equal(f.db.prepare('SELECT enabled FROM rf_control').get().enabled,0);
+  });
+}

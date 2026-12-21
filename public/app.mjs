@@ -173,6 +173,8 @@ async function run(navigate) {
         show('ok', [head, link, el('p', 'r-tip', '点击「开始解析」获取媒体链接。')]);
         return;
       }
+      const op = globalThis.JxParseFetch?.begin?.(r.url);
+      if (op === null) return;
       const controller = new AbortController();
       pending = controller;
       show('ok', [head, el('p', 'r-tip', '请先完成人机验证。')]);
@@ -180,15 +182,16 @@ async function run(navigate) {
       try {
         const token = await verifyVisitor($('verification'), controller.signal);
         controller.signal.throwIfAborted();
+        if (op && !op.current()) return;
         show('ok', [head, el('p', 'r-tip', '正在解析…')]);
         attempt = quotaSync.begin(controller);
-        const response = await (globalThis.JxParseFetch || fetch)('/api/parse', {
+        const response = await (op ? op.fetch : fetch)('/api/parse', {
           method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: r.url, turnstile: token }), signal: controller.signal,
         });
         const data = await response.json();
         attempt.received(response, response.ok ? Array.isArray(data?.items) : typeof data?.error === 'string');
-        if (pending !== controller) return;
+        if (pending !== controller || (op && !op.current())) return;
         if (!response.ok) {
           show('warn', [head, el('p', 'r-tip', data.error || '解析失败，请稍后重试。'), go]);
           return;
@@ -221,6 +224,7 @@ async function run(navigate) {
       } catch (error) {
         if (pending === controller) show('err', [el('p', 'r-head', error.name === 'VerificationError' ? '人机验证未完成，请重新点击「开始解析」。' : '未能取得解析结果，请重试或前往分站。'), go]);
       } finally {
+        op?.finish();
         attempt?.finish();
         if (pending === controller) pending = undefined;
       }
@@ -250,14 +254,14 @@ input.addEventListener('input', () => {
   result.hidden = true;
   t = setTimeout(() => { if (input.value.trim()) run(false); else result.hidden = true; }, 200);
 });
-$('clearBtn').addEventListener('click', () => { cancelParse(); input.value = ''; result.hidden = true; input.focus(); });
+$('clearBtn').addEventListener('click', () => { cancelParse(); input.value = ''; globalThis.JxParseFetch?.edited?.(); result.hidden = true; input.focus(); });
 
 const pasteBtn = $('pasteBtn');
 if (!navigator.clipboard || !navigator.clipboard.readText) pasteBtn.hidden = true;
 pasteBtn.addEventListener('click', async () => {
   try {
     const txt = await navigator.clipboard.readText();
-    if (txt) { input.value = txt.slice(0, 5000); run(false); }
+    if (txt) { input.value = txt.slice(0, 5000); globalThis.JxParseFetch?.edited?.(); run(false); }
   } catch {
     show('warn', [el('p', 'r-head', '浏览器没允许读取剪贴板，请长按输入框手动粘贴。')]);
   }
