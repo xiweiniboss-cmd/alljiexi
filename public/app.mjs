@@ -207,7 +207,10 @@ async function run(navigate) {
           if (item.label === '视频' && window.JxVideoSave) {
             const source = new URL(item.url);
             const cdns = ['douyinvod.com', 'douyinpic.com', 'kwaicdn.com', 'kwaivod.com', 'kwai.net', 'xhscdn.com', 'bilivideo.com', 'bilivideo.cn', 'googlevideo.com'];
-            if (source.protocol === 'https:' && !source.port && cdns.some(host => source.hostname.endsWith('.' + host))) {
+            const douyinVideo = r.site.id === 'douyin' && /^v\d+(?:-[a-z0-9]+)*\.zjcdn\.com$/.test(source.hostname) &&
+              source.pathname.includes('/video/tos/');
+            if (source.protocol === 'https:' && !source.port && !source.username && !source.password &&
+                (douyinVideo || cdns.some(host => source.hostname.endsWith('.' + host)))) {
               const save = el('button', 'btn', '下载视频');
               save.type = 'button';
               save.onclick = () => window.JxVideoSave.start(item.url, r.site.id + '-' + (index + 1) + '.mp4', {trigger:save});

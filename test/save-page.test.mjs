@@ -8,8 +8,10 @@ test('only eligible CDNs get video controls, and clearing the result removes ret
   const p = page(response());
   const c = p.context, code = readFileSync('public/app.mjs','utf8');
   const buttons = [];
-  Object.assign(c,{t:0,r:{site:{id:'test'}},list:{append(){}},
-    data:{items:['https://v.douyinvod.com/a','https://v.douyinvod.com.invalid/a',
+  Object.assign(c,{t:0,r:{site:{id:'douyin'}},list:{append(){}},
+    data:{items:['https://v5-hl-mly-ov.zjcdn.com/sign/time/video/tos/cn/clip/?sig=a%2Bb',
+      'https://v5-hl-mly-ov.zjcdn.com.invalid/video/tos/cn/clip','https://v5-hl-mly-ov.zjcdn.com/other',
+      'https://unrelated.zjcdn.com/video/tos/cn/clip','https://v.douyinvod.com/a','https://v.douyinvod.com.invalid/a',
       'https://v.douyinvod.com:8000/a','http://v.douyinvod.com/a'].map(url=>({url,label:'视频'}))},
     el(tag){
       const node = c.document.createElement(tag);
@@ -19,12 +21,14 @@ test('only eligible CDNs get video controls, and clearing the result removes ret
     }});
   runInNewContext(code.slice(code.indexOf('let pending;'),code.indexOf('async function run('))+
     code.slice(code.indexOf('data.items.forEach('),code.indexOf('const nodes = [head, el(')),c);
-  assert.equal(buttons.length,1);
+  assert.equal(buttons.length,2);
+  assert.match(readFileSync('public/_headers','utf8'),/connect-src [^;]*https:\/\/\*\.zjcdn\.com /);
   buttons[0].click();
   await flush();
   p.click('close');
   buttons[0].next.click();
   assert.equal(p.requests.length,1);
+  assert.equal(p.requests[0].url,c.data.items[0].url);
   c.cancelParse();
   assert.ok(buttons[0].next.removed);
   assert.ok(p.boxes.at(-1).removed);
