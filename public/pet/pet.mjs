@@ -59,7 +59,7 @@ function syncSkin() {
   if (coast) button.removeAttribute('aria-expanded');
   else button.setAttribute('aria-expanded', 'false');
   updatePetLabel();
-  const next = coast ? '/rossi-pet.svg' : '/pet/idle.webp';
+  const next = coast ? '/rossi-pet.svg?v=2' : '/pet/idle.webp';
   if (idle !== next) {
     pet.hidden = true;
     idle = next;
