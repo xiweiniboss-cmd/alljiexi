@@ -145,7 +145,12 @@ function showPresence(data) {
 function unread(count) {
   badge.hidden = !count;
   badge.textContent = count > 99 ? '99+' : String(count);
-  $('petButton').setAttribute('aria-label', '可露希尔，在线反馈' + (count ? '，有新回复' : ''));
+  updatePetLabel();
+}
+
+export function updatePetLabel() {
+  const name = document.documentElement.dataset.skin === 'rossi' ? '洛茜' : '可露希尔';
+  petButton.setAttribute('aria-label', name + '，在线反馈' + (badge.hidden ? '' : '，有新回复'));
 }
 
 function append(message) {
@@ -274,7 +279,7 @@ $('attachLink').onclick = () => {
   input.focus();
 };
 
-function openFeedback() {
+export function openFeedback() {
   if (!prompt.hidden) petButton.focus({ preventScroll: true });
   closePrompt();
   const url = detect(source.value).url;

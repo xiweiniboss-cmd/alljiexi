@@ -50,6 +50,15 @@
     padding-bottom: 88px;
   }
 }
+#petFallback {
+  display: inline-block;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--jx-surface, white);
+  color: var(--jx-text, #103861);
+  box-shadow: 0 2px 8px #10386126;
+}
+#petFallback[hidden] { display: none; }
 #unread {
   position: absolute;
   top: 0;

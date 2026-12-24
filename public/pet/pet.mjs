@@ -1,10 +1,12 @@
-import { togglePrompt, closePrompt, positionPrompt } from './feedback.mjs?v=4';
+import { togglePrompt, closePrompt, positionPrompt, openFeedback, updatePetLabel } from './feedback.mjs?v=5';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');
 const toggle = document.querySelector('#showPet');
 const image = pet.querySelector('img');
 const still = pet.querySelector('canvas');
+const fallback = document.querySelector('#petFallback');
+const isRossi = () => document.documentElement.dataset.skin === 'rossi';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const key = 'alljiexi_pet_v1';
 let drag;
@@ -17,6 +19,7 @@ function save() {
 }
 
 const actions = document.querySelector('#form .row');
+const parse = document.querySelector('#goBtn');
 function place() {
   if (pet.hidden || drag) return;
   pet.classList.toggle('left', settings.left === true);
@@ -24,30 +27,55 @@ function place() {
     pet.style.bottom = Math.max(12, Math.min(settings.bottom, innerHeight - pet.offsetHeight - 12)) + 'px';
   }
   // Keep the parse controls accessible on short screens without overwriting the saved position.
-  pet.style.translate = '';
-  const row = actions.getBoundingClientRect();
-  const r = pet.getBoundingClientRect();
-  if (r.left < row.right && r.right > row.left && r.top < row.bottom && r.bottom > row.top) {
-    const offset = row.bottom + r.height + 20 <= innerHeight
-      ? row.bottom + 8 - r.top
-      : row.top - 8 - r.bottom;
-    pet.style.translate = '0 ' + offset + 'px';
+  const coast = isRossi();
+  const row = (coast ? parse : actions).getBoundingClientRect();
+  const label = coast && document.querySelector('#form .coast-label');
+  const start = label ? label.getBoundingClientRect().top : row.top;
+  const { offsetTop: top, offsetLeft: left, offsetHeight: height, offsetWidth: width } = pet;
+  const header = coast && document.querySelector('.coast-scene .topbar');
+  const minTop = header ? Math.max(8, header.getBoundingClientRect().bottom + 6) : 8;
+  let y = Math.max(minTop, top);
+  if (left < row.right && left + width > row.left && y < row.bottom + 6 && y + height > start - 6) {
+    const below = row.bottom + 6;
+    const above = start - 6 - height;
+    y = below + height + 8 <= innerHeight ? below : Math.max(minTop, above);
   }
+  pet.style.translate = y === top ? '' : '0 ' + (y - top) + 'px';
   positionPrompt();
 }
 
-const idle = '/pet/idle.webp';
 const interact = '/pet/interact.webp';
+let idle;
 let timer;
 function reset() {
   clearTimeout(timer);
-  if (document.documentElement.dataset.skin === 'rossi') return;
   if (toggle.checked && image.getAttribute('src') !== idle) image.src = idle;
+}
+
+function syncSkin() {
+  const coast = isRossi();
+  closePrompt();
+  button.setAttribute('aria-controls', coast ? 'feedback' : 'petPrompt');
+  if (coast) button.removeAttribute('aria-expanded');
+  else button.setAttribute('aria-expanded', 'false');
+  updatePetLabel();
+  const next = coast ? '/rossi-pet.svg' : '/pet/idle.webp';
+  if (idle !== next) {
+    pet.hidden = true;
+    idle = next;
+    reset();
+  }
+  place();
 }
 
 function displayImage() {
   const freeze = reduced.matches && image.getAttribute('src') === idle;
-  if (freeze) still.getContext('2d').drawImage(image, 0, 0);
+  if (freeze) {
+    still.width = image.naturalWidth;
+    still.height = image.naturalHeight;
+    still.getContext('2d').drawImage(image, 0, 0);
+  }
+  fallback.hidden = true;
   still.hidden = !freeze;
   image.hidden = freeze;
   pet.hidden = !toggle.checked;
@@ -58,8 +86,11 @@ image.onload = () => {
   if (image.getAttribute('src') === interact) timer = setTimeout(reset, 2600);
 };
 image.onerror = () => {
-  if (image.getAttribute('src') === interact) reset();
-  else pet.hidden = true;
+  if (image.getAttribute('src') === interact) return reset();
+  image.hidden = still.hidden = true;
+  fallback.hidden = false;
+  pet.hidden = !toggle.checked;
+  place();
 };
 reduced.addEventListener('change', () => {
   reset();
@@ -77,9 +108,8 @@ toggle.onchange = () => {
   }
 };
 document.querySelector('#petSetting').hidden = false;
-// 海岸主题隐藏桌宠，切换到可见主题时才加载。
-new MutationObserver(reset).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
-reset();
+new MutationObserver(syncSkin).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
+syncSkin();
 window.addEventListener('resize', place);
 window.addEventListener('scroll', place, { passive: true });
 new ResizeObserver(place).observe(document.querySelector('#form'));
@@ -117,6 +147,7 @@ button.onlostpointercapture = e => {
 
 button.onclick = e => {
   if (moved && e.detail) return;
+  if (isRossi()) return openFeedback();
   if (!reduced.matches) {
     clearTimeout(timer);
     image.src = interact;
