@@ -1,4 +1,4 @@
-import { togglePrompt, closePrompt, positionPrompt, openFeedback, updatePetLabel } from './feedback.mjs?v=5';
+import { togglePrompt, closePrompt, positionPrompt, syncPetPrompt } from './feedback.mjs?v=6';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');
@@ -54,11 +54,7 @@ function reset() {
 
 function syncSkin() {
   const coast = isRossi();
-  closePrompt();
-  button.setAttribute('aria-controls', coast ? 'feedback' : 'petPrompt');
-  if (coast) button.removeAttribute('aria-expanded');
-  else button.setAttribute('aria-expanded', 'false');
-  updatePetLabel();
+  syncPetPrompt(coast);
   const next = coast ? '/rossi-pet.svg?v=2' : '/pet/idle.webp';
   if (idle !== next) {
     pet.hidden = true;
@@ -115,6 +111,10 @@ window.addEventListener('scroll', place, { passive: true });
 new ResizeObserver(place).observe(document.querySelector('#form'));
 
 let moved = false;
+// WebKit can start dragging a link below the pet even with pointer capture.
+document.addEventListener('dragstart', event => {
+  if (drag) event.preventDefault();
+});
 button.onpointerdown = e => {
   if (drag || e.button !== 0) return;
   moved = false;
@@ -147,8 +147,7 @@ button.onlostpointercapture = e => {
 
 button.onclick = e => {
   if (moved && e.detail) return;
-  if (isRossi()) return openFeedback();
-  if (!reduced.matches) {
+  if (!isRossi() && !reduced.matches) {
     clearTimeout(timer);
     image.src = interact;
   }

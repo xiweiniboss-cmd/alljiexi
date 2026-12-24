@@ -148,7 +148,7 @@ function unread(count) {
   updatePetLabel();
 }
 
-export function updatePetLabel() {
+function updatePetLabel() {
   const name = document.documentElement.dataset.skin === 'rossi' ? '洛茜' : '可露希尔';
   petButton.setAttribute('aria-label', name + '，在线反馈' + (badge.hidden ? '' : '，有新回复'));
 }
@@ -242,20 +242,33 @@ export function closePrompt() {
   if (!sid) stopPolling();
 }
 
+export function syncPetPrompt(rossi) {
+  closePrompt();
+  updatePetLabel();
+  prompt.setAttribute('aria-label', rossi ? '洛茜提示' : '可露希尔提示');
+  prompt.querySelector('.cl-prompt-name').textContent = rossi ? '洛茜' : '可露希尔 · 工程部';
+  $('startFeedback').textContent = rossi ? '在线反馈' : '我需要反馈';
+}
+
 export function togglePrompt() {
   if (!prompt.hidden) return closePrompt();
-  $('promptText').textContent = lines[line++ % lines.length];
+  const rossi = document.documentElement.dataset.skin === 'rossi';
+  $('promptText').textContent = rossi ? '需要帮忙吗？我可以帮你联系站长。' : lines[line++ % lines.length];
   prompt.hidden = false;
   petButton.setAttribute('aria-expanded', 'true');
   positionPrompt();
+  if (rossi) $('startFeedback').focus({ preventScroll: true });
   poll();
 }
 
 new ResizeObserver(positionPrompt).observe(prompt);
 $('closePrompt').onclick = () => { closePrompt(); petButton.focus(); };
-document.addEventListener('click', event => {
-  if (!$('pet').contains(event.target)) closePrompt();
-});
+function dismissOutside(event) {
+  if (!prompt.hidden && !$('pet').contains(event.target)) closePrompt();
+}
+// Touching a non-interactive part of a page may not produce a click in WebKit.
+document.addEventListener('pointerdown', dismissOutside);
+document.addEventListener('click', dismissOutside);
 document.addEventListener('keydown', event => {
   if (!prompt.hidden && event.key === 'Escape') {
     closePrompt();
@@ -279,7 +292,7 @@ $('attachLink').onclick = () => {
   input.focus();
 };
 
-export function openFeedback() {
+function openFeedback() {
   if (!prompt.hidden) petButton.focus({ preventScroll: true });
   closePrompt();
   const url = detect(source.value).url;
