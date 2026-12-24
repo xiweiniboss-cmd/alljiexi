@@ -213,3 +213,19 @@ test('总入口新一天的首次解析仍遵守前一天最后一次解析的�
   assert.equal((await parse()).status, 200);
   assert.equal(calls, 2);
 });
+
+test('Christmas permits 31 successes and restores quota at Beijing midnight', async t => {
+  let now = Date.parse('2027-01-01T22:00:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  mockUpstream(t, () => Response.json({ data: { url: 'https://cdn.example/a' } }));
+  for (let i=0; i<31; i++) {
+    assert.equal((await submit('https://youtu.be/c', 'key', db, 'token', '2001:db8::3')).status, 200);
+    now += 60000;
+  }
+  const quota = async () => (await readQuota(db, '2001:db8::3')).json();
+  assert.equal((await quota()).unlimited, true);
+  assert.equal((await quota()).used, 31);
+  now = Date.parse('2027-01-02T00:00:00+08:00');
+  assert.deepEqual(await quota(), {ok:true,limit:30,used:0,remaining:30});
+});

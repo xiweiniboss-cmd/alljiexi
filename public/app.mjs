@@ -22,6 +22,9 @@ const quotaSync = (() => {
   }
 
   function valid(data) {
+    if (data?.ok === true && data.unlimited === true) {
+      return data.limit === null && data.remaining === null && Number.isSafeInteger(data.used) && data.used >= 0;
+    }
     if (data?.ok !== true) return false;
     const { limit, used, remaining } = data;
     return Number.isSafeInteger(limit) && limit > 0 &&
@@ -52,7 +55,7 @@ const quotaSync = (() => {
       const data = response.ok && await response.json();
       if (current !== quotaRefresh || today !== day()) return;
       failed = controller.signal.aborted || !valid(data);
-      if (!failed) snapshot = { day: today, remaining: data.remaining };
+      if (!failed) snapshot = { day: today, remaining: data.unlimited === true ? '∞' : data.remaining };
     } catch {
       if (current === quotaRefresh && today === day()) failed = true;
     } finally {

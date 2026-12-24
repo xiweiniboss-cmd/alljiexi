@@ -1,6 +1,5 @@
 import { redfoxClient, withSuccessSlot } from '../../budget/client.mjs';
-import { DAILY_PARSE_LIMIT } from '../../public/parse-quota.js';
-import { checkAdmission, recordParseSuccess } from '../../lib/admission.mjs';
+import { parseLimit, checkAdmission, recordParseSuccess } from '../../lib/admission.mjs';
 import { siteForHost } from '../../public/detect.mjs';
 
 function reply(body, status = 200) {
@@ -55,7 +54,7 @@ export async function onRequestPost(context) {
   if (!key) return reply({ error: '解析服务暂不可用，请稍后重试。' }, 503);
   const admission = await checkAdmission(request, env, body.turnstile, url.href, context);
   if (admission instanceof Response) return admission;
-  return withSuccessSlot(env.PARSE_DB, admission.key, DAILY_PARSE_LIMIT, async () => {
+  return withSuccessSlot(env.PARSE_DB, admission.key, parseLimit(admission.key.slice(-10)), async () => {
     try {
       const guardedFetch = redfoxClient(request, env, 'alljiexi', url.href, context);
       const upstream = await guardedFetch('https://redfox.hk/story/api/parseWork/videoDownload/' + site.redfox, {
