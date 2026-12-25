@@ -6,6 +6,10 @@
   Cross-Origin-Opener-Policy: same-origin
   X-Frame-Options: DENY
 
+# Keep the custom-domain proxy from inserting scripts blocked by this page's CSP.
+https://mifan.loc.cc/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /*.mjs
   Content-Type: text/javascript; charset=utf-8
   Cache-Control: public, max-age=300
