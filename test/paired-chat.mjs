@@ -64,6 +64,19 @@ for (const direct of [true, false]) {
     if (res.ok) assert.equal(bucket.m.get((await res.json()).message.attKey).data.length, bytes.length);
   });
 
+  test(mode + ' whole-object metadata does not turn a regular GET into a partial response', async t => {
+    const { send, invoke } = setup(t, direct);
+    const res = await send(mp4, 'video/mp4');
+    const { sessionId, message } = await res.json();
+    const file = await invoke('file?sid=' + sessionId + '&key=' + message.attKey, {
+      Cookie: res.headers.get('Set-Cookie'),
+    });
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('Content-Range'), null);
+    assert.equal(file.headers.get('Content-Length'), String(mp4.length));
+    assert.deepEqual(new Uint8Array(await file.arrayBuffer()), mp4);
+  });
+
   test(mode + ' range bytes and errors', async t => {
     const { send, invoke, bucket } = setup(t, direct);
     const res = await send(mp4, 'video/mp4');
