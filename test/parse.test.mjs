@@ -229,3 +229,65 @@ test('Christmas permits 31 successes and restores quota at Beijing midnight', as
   now = Date.parse('2027-01-02T00:00:00+08:00');
   assert.deepEqual(await quota(), {ok:true,limit:30,used:0,remaining:30});
 });
+
+test('主域名接受本域 parse 验证，拒绝跨域复用、预览域和非默认端口', async t => {
+  const db = storage();
+  t.after(() => db.sql.close());
+  let verdict = valid;
+  const mock = t.mock.method(globalThis, 'fetch', target =>
+    target === verifyUrl ? Response.json(verdict) : Response.json({data:{url:'https://cdn.example/video'}}));
+  const at = host => onRequestPost({
+    request: new Request(host + '/api/parse', {
+      method:'POST', headers:{Origin:host, 'Content-Type':'application/json', 'CF-Connecting-IP':'192.0.2.7'},
+      body:JSON.stringify({url:'https://b23.tv/test',turnstile:'ok'}),
+    }),
+    env: { ...permitted, REDFOX_API_KEY:'mock', TURNSTILE_SECRET_KEY:'test', PARSE_DB:db },
+  });
+  assert.equal((await at('https://mifan.loc.cc.evil.invalid')).status,403);
+  assert.equal((await at('https://branch.alljiexi.pages.dev')).status,403);
+  assert.equal((await at('https://mifan.loc.cc:8443')).status,403);
+  assert.equal(mock.mock.callCount(),0);
+  assert.equal((await at('https://mifan.loc.cc')).status,403);
+  verdict = {...valid, hostname:'mifan.loc.cc'};
+  assert.equal((await at(origin)).status,403);
+  assert.equal((await at('https://mifan.loc.cc')).status,200);
+  assert.equal(mock.mock.callCount(),4);
+});
+
+test('不将非 HTTPS、含凭据、带端口或过长的请求转给上游', async t => {
+  const mock = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected fetch'); });
+  for (const url of ['http://b23.tv/a', 'https://x@b23.tv/a', 'https://b23.tv:8443/a']) {
+    assert.equal((await submit(url)).status, 400);
+  }
+  assert.equal((await submit('https://b23.tv/a','key',storage(),'x'.repeat(20000))).status,400);
+  assert.equal(mock.mock.callCount(),0);
+});
+
+test('最后一次成功解析的刷新凭据仍可用一次，不扣额也不延长冷却', async t => {
+  const now = Date.parse('2026-12-01T12:00:00+08:00');
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  t.after(() => db.sql.close());
+  db.sql.exec("CREATE TABLE media_guard(k TEXT PRIMARY KEY,exp INTEGER); INSERT INTO rate_counter VALUES('alljiexi:203.0.113.10:2026-12-01',29,0,0)");
+  let calls = 0;
+  mockUpstream(t, () => { calls++; return Response.json({data:{url:'https://cdn.example/media'}}); });
+  const send = ticket => onRequestPost({
+    request: new Request(origin + '/api/parse', {
+      method:'POST', headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'203.0.113.10',
+        'X-Jx-Task':'1',...(ticket ? {'X-Jx-Renew':ticket} : {})},
+      body:JSON.stringify({url:'https://b23.tv/test',turnstile:'ok'}),
+    }),
+    env:{...permitted, REDFOX_API_KEY:'mock', TURNSTILE_SECRET_KEY:'test', PARSE_DB:db},
+  });
+  const initial = await send();
+  assert.equal(initial.status,200);
+  const ticket = initial.headers.get('X-Jx-Renew');
+  assert.ok(ticket);
+  assert.equal((await send()).status,429);
+  const refreshed = await send(ticket);
+  assert.equal(refreshed.status,200);
+  assert.equal(refreshed.headers.get('X-Jx-Refreshed'),'1');
+  assert.equal((await send(ticket)).status,409);
+  assert.equal(calls,2);
+  assert.equal((await (await readQuota(db)).json()).used,30);
+});

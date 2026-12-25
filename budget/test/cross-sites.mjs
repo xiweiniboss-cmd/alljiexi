@@ -398,3 +398,22 @@ for (const mode of ['budget','delete acknowledgement lost','upstream 429','unkno
       assert.equal(f.db.prepare('SELECT enabled FROM rf_control').get().enabled,0);
   });
 }
+
+
+for (const [i, [repo]] of sites.entries()) test(repo+' verified renewal works at the daily quota limit', async t => {
+  const f = await renewal(t, i);
+  const local = f.locals[i].db;
+  const full = local.prepare("UPDATE rate_counter SET n=30 WHERE n=1 AND k NOT LIKE 'rf_hold:%'").run();
+  assert.equal(full.changes, 1);
+  assert.equal(f.usage(), 30);
+  const accepted = await f.retry();
+  assert.equal(accepted.status, 200, await accepted.text());
+  assert.equal(accepted.headers.get('X-Jx-Refreshed'), '1');
+  assert.equal(f.usage(), 30);
+  assert.equal((await f.retry()).status, 409);
+  f.advance(61000);
+  const normal = await f.handlers[i]();
+  assert.equal(normal.status, 429);
+  assert.equal(f.calls.paid, 2);
+  assert.deepEqual(f.totals(), { n:2, held:4, paid:2, confirmed:2 });
+});

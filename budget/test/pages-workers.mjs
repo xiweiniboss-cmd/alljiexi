@@ -21,7 +21,7 @@ const rootModules=[
       const headers = new Headers(request.headers);
       headers.set('Origin',new URL(request.url).origin);
       return onRequestPost({request:new Request(request,{headers}),env}); }}`),
-  ...['functions/api/parse.js','budget/client.mjs','lib/admission.mjs','public/parse-quota.js',
+  ...['functions/api/parse.js','budget/client.mjs','lib/admission.mjs','lib/hosts.mjs','public/parse-quota.js',
     'public/detect.mjs','public/sites.mjs'].map(p=>module(p,read('../../'+p)))
 ];
 const clock="Date.now=()=>Date.parse('2026-12-01T04:00:00Z');\n";

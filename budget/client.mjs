@@ -23,11 +23,13 @@ function protectionResponse(error, cooldownUntil = 0) {
     headers: { 'Retry-After': String(retry), 'Cache-Control': 'no-store' } });
 }
 
-function trustedNetwork(request) {
-  const ip = request.headers.get('cf-connecting-ip') || '';
+// One canonical IPv4 or IPv6 /64 key for admission, daily limits and the ledger.
+function networkKey(ip) {
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split('.').every(x => String(+x) === x && +x < 256)) return ip;
-  if (!ip.includes(':') || !/^[a-f\d:.]+$/i.test(ip)) throw protection();
-  const canonical = new URL('http://[' + ip + ']').hostname.slice(1,-1);
+  if (!ip.includes(':') || !/^[a-f\d:.]{2,45}$/i.test(ip)) return '';
+  let canonical;
+  try { canonical = new URL('http://[' + ip + ']').hostname.slice(1,-1); }
+  catch { return ''; }
   const [left,right] = canonical.split('::');
   const head = left ? left.split(':') : [], tail = right ? right.split(':') : [];
   const words = [...head, ...Array(8-head.length-tail.length).fill('0'), ...tail];
@@ -36,6 +38,12 @@ function trustedNetwork(request) {
     return [a >> 8,a & 255,b >> 8,b & 255].join('.');
   }
   return words.slice(0,4).join(':') + '::/64';
+}
+
+function trustedNetwork(request) {
+  const ip = networkKey(request.headers.get('cf-connecting-ip') || '');
+  if (!ip) throw protection();
+  return ip;
 }
 
 async function budgetDeadline(operation) {
@@ -123,33 +131,6 @@ function mediaSample(env, ctx, site, route, success, started, micros = null) {
   } catch { /* No retries or changes to quota on metric failure. */ }
 }
 
-async function mediaRanking(env,site,routes) {
-  const original = routes.slice();
-  let timer;
-  try {
-    const query=env.PARSE_DB.prepare('SELECT route,sum(n) n,sum(ok) ok,sum(ms) ms,sum(priced) priced,sum(micros) micros FROM media_window '+
-      'WHERE slot BETWEEN ? AND ? AND site=? GROUP BY route');
-    const slot=Math.floor(Date.now()/300000);
-    const rows=await Promise.race([query.bind(slot-11,slot,site).all(),new Promise(resolve=>{
-      timer=setTimeout(()=>resolve(null),350);
-    })]);
-    const scores=new Map();
-    const usage=new Map((rows?.results||[]).map(r=>[r.route,r]));
-    const chargeRoute={xhs_media:'rf_media',xhs_detail:'rf_detail'};
-    for(const r of rows?.results || []) {
-      if(r.n<5 || !routes.includes(r.route)) continue;
-      // Give new routes a neutral prior. A reduced priority never removes a fallback.
-      const c=usage.get(chargeRoute[r.route]) || r;
-      const cost=c.priced===c.n ? Math.min(0.12, c.micros/1e6/c.n*0.015) : 0;
-      scores.set(r.route,(r.ok+2)/(r.n+4)-Math.min(.2,r.ms/r.n/60000)-cost);
-    }
-    const score = k=>scores.get(k) ?? .5;
-    const best=original.slice().sort((a,b)=>score(b)-score(a));
-    return score(best[0])-score(original[0])>.12 ? best : original;
-  } catch {return original;}
-  finally {clearTimeout(timer);}
-}
-
 // Only call on a verification rejection BEFORE mediaTask. Never infer this
 // from the HTTP status of an admission, storage or upstream failure.
 function mediaUnconsumed(request, response) {
@@ -167,7 +148,7 @@ async function mediaTask(request,env,ctx,site,input) {
   const raw=request.headers.get('X-Jx-Renew');
   const renew=raw!==null;
   const ip=request.headers.get('CF-Connecting-IP');
-  const enabled=db?.prepare && ip && request.headers.get('X-Jx-Task')==='1';
+  const enabled=db?.prepare && networkKey(ip || '') && request.headers.get('X-Jx-Task')==='1';
   const bad=()=>Response.json({ok:false,code:-1,msg:'刷新凭据已失效，请重新解析',error:'刷新凭据已失效，请重新解析'},
     {status:409,headers:{'Cache-Control':'no-store'}});
   const day=Math.floor((start+28800000)/86400000);
@@ -179,7 +160,7 @@ async function mediaTask(request,env,ctx,site,input) {
   if(renew) {
     if(!enabled || !/^[a-f0-9-]{36}$/.test(raw))return {error:bad()};
     try {
-      const used=await db.prepare('DELETE FROM media_guard WHERE k=? AND exp>? RETURNING k').bind(await digest(raw),Date.now()).first();
+      const used=await budgetDeadline(db.prepare('DELETE FROM media_guard WHERE k=? AND exp>? RETURNING k').bind(await digest(raw),Date.now()).first());
       if(!used?.k) return {error:bad()};
     } catch {return {error:bad()};}
   }
@@ -194,7 +175,7 @@ async function mediaTask(request,env,ctx,site,input) {
       const id=crypto.randomUUID();
       const expiration=Math.min(Date.now()+60*60000,(day+1)*86400000-28800000);
       const key=await digest(id);
-      const ticket=await db.prepare('INSERT INTO media_guard(k,exp) VALUES(?,?) RETURNING k').bind(key,expiration).first();
+      const ticket=await budgetDeadline(db.prepare('INSERT INTO media_guard(k,exp) VALUES(?,?) RETURNING k').bind(key,expiration).first());
       const now=Date.now();
       if(ticket?.k===key && now<expiration) {
         response.headers.set('X-Jx-Server-Time',String(now));
@@ -231,27 +212,27 @@ function mediaDeadline(ms) {
 }
 // END shared media reliability
 
-// Supplementary cost controls for sites without a daily upstream ledger.
+// Auxiliary route cooldown and telemetry run before/after every RedFox call.
 // No URLs, tokens, network addresses or account keys are stored in D1.
-function mediaDispatch(request, env, site, provider, ctx) {
+function mediaDispatch(request, env, site, ctx) {
   const db = env.PARSE_DB;
-  const secret = env.REDFOX_NETWORK_SECRET || env.RAPIDAPI_KEY || env.REDFOX_API_KEY;
+  const secret = env.REDFOX_NETWORK_SECRET || env.REDFOX_API_KEY;
   async function count(kind) {
     try {
       const task = db.prepare('INSERT INTO media_quality(day,site,kind,n,ms) VALUES(?,?,?,1,0) ' +
         'ON CONFLICT(day,site,kind) DO UPDATE SET n=n+1')
         .bind(Math.floor((Date.now()+28800000)/86400000),site,kind).run().catch(() => {});
       if (ctx?.waitUntil) ctx.waitUntil(task);
-      else await task;
+      else await budgetDeadline(task);
     } catch { /* An observability failure must not replay an upstream call. */ }
   }
   async function lease(route, candidate) {
     const now = Date.now();
     let key = '';
-    if (secret && provider !== 'tikwm') {
+    if (secret && env.REDFOX_SHARED_BUDGET !== '1') {
       const enc = new TextEncoder();
       const hmac = await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-      const input = ['media-v1',provider,route,request.headers.get('cf-connecting-ip'),candidate,request.headers.get('X-Jx-Renew') || ''];
+      const input = ['media-v1','redfox',route,request.headers.get('cf-connecting-ip'),candidate,request.headers.get('X-Jx-Renew') || ''];
       const digest = await crypto.subtle.sign('HMAC',hmac,enc.encode(JSON.stringify(input)));
       key = 'op:' + btoa(String.fromCharCode(...new Uint8Array(digest)));
       const row = await db.prepare('INSERT INTO media_guard(k,exp) SELECT ?,? WHERE NOT EXISTS ' +
@@ -263,79 +244,85 @@ function mediaDispatch(request, env, site, provider, ctx) {
     if (cool) return { protectedStatus:429, retryAt:cool.exp, reason:'backoff' };
     if (key) return { protectedStatus:409, retryAt:now+30000, reason:'duplicate' };
   }
-  return async function dispatch(url, init = {}, inspect) {
-    if (site==='balance' || !db?.prepare) {
-      const response = await fetch(url,init);
-      if (inspect) await inspect(response,await response.clone().json().catch(()=>null));
-      return response;
-    }
-    const path = new URL(url).pathname;
-    const route = 'cool:' + site + ':' + provider + ':' + path;
-    let body = init.body || new URL(url).search;
-    // Ignore only our own site tag, preserving signatures and distinct fallback inputs.
-    if (provider === 'redfox' && typeof init.body === 'string') {
-      try { const item = JSON.parse(body); delete item.source; body = JSON.stringify(item); } catch {}
-    }
-    let blocked;
-    try { blocked = await lease(route,body); }
-    catch {
-      // Older schema or unavailable extra table. Existing admission, reservation,
-      // mandatory ledger and rate-limit checks are never bypassed here.
-      await count('guard_error');
-    }
-    if (blocked) {
-      await count(blocked.reason);
-      const duplicate = blocked.protectedStatus === 409;
-      throw Object.assign(new Error(duplicate ? '这次解析已受理，请勿重复提交' : '上游暂时限流，请稍后重试'),
-        blocked,{ retry:Math.max(1,Math.ceil((blocked.retryAt-Date.now())/1000)) });
-    }
-    init.signal?.throwIfAborted?.();
-    const began=Date.now();
-    let response, cost=null, ok=false;
-    const metric = provider==='redfox' ? (path.endsWith('/queryWorkDetail')?'rf_detail':'rf_media') : provider;
-    try {
-      [response] = await Promise.all([fetch(url,init),count(provider)]);
-    } catch(e) {
-      mediaSample(env,ctx,site,metric,false,began);
-      throw e;
-    }
-    let pause = [401,402,429].includes(response.status);
-    try {
-      if (provider === 'redfox') {
-        const text=await response.clone().text().catch(()=>null);
-        let payload;
-        try {payload=JSON.parse(text);} catch {}
-        const field=env.REDFOX_RECEIPT_FIELD;
-        if(typeof field==='string' && field && text && payload) {
-          try { cost=readCharge(text,payload,field,1000000); } catch {}
-        }
-        if (inspect) await inspect(response,payload);
-        const code=Number(payload?.code ?? 0);
-        pause ||= [401,402,429,4001,3106,3107].includes(code);
-        ok=response.ok && !!payload && [0,2000].includes(code);
-      } else {
-        if (inspect) await inspect(response);
-        ok=response.ok;
+  return async function prepareDispatch(url, init) {
+    const endpoint = new URL(url);
+    const path = endpoint.pathname;
+    const route = 'cool:' + site + ':redfox:' + path;
+    const guarded = db?.prepare && path !== '/story/web/points/api-key/balance';
+    if (guarded) {
+      let body = init.body || endpoint.search;
+      // Ignore deployment metadata, never signatures or distinct fallback inputs.
+      if (typeof body === 'string') {
+        try { const item = JSON.parse(body); delete item.source; body = JSON.stringify(item); } catch {}
       }
-      return response;
-    } catch (e) {
-      pause ||= ['auth','balance','rate_limit'].includes(e.reason);
-      throw e;
-    } finally {
-      mediaSample(env,ctx,site,metric,ok,began,cost);
-      if (pause) {
-        const seconds = Math.min(300,Math.max(60,Number(response.headers.get('retry-after')) || 0));
+      let blocked;
+      try { blocked = await budgetDeadline(lease(route, body)); }
+      catch { await count('guard_error'); } // Auxiliary table may predate deployment.
+      if (blocked) {
+        await count(blocked.reason);
+        const duplicate = blocked.protectedStatus === 409;
+        throw Object.assign(new Error(duplicate ? '这次解析已受理，请勿重复提交' : '上游暂时限流，请稍后重试'),
+          blocked, { retry: remainingSeconds(blocked.retryAt) });
+      }
+    }
+    // Every rejection above occurs before reserving a paid permit. After
+    // reservation, transport/stream failures are ambiguous and never refunded.
+    return async function send(inspect, onUncertain) {
+      const began = Date.now();
+      const metric = path.endsWith('/queryWorkDetail') ? 'rf_detail' : 'rf_media';
+      let response, body, receivedAt, payload, cost = null, ok = false, pause = false;
+      try {
         try {
-          await db.prepare('INSERT INTO media_guard(k,exp) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET exp=max(exp,excluded.exp)')
-            .bind(route,Date.now()+seconds*1000).run();
-        } catch { await count('guard_error'); }
+          response = await fetch(url, init);
+          receivedAt = Date.now();
+          pause = [401,402,403,429].includes(response.status);
+          body = await response.text();
+        } catch {
+          if (onUncertain) await onUncertain();
+          throw protection(502);
+        }
+        try { payload = JSON.parse(body); } catch { /* Preserve the wire text for receipt auditing. */ }
+        const field = env.REDFOX_RECEIPT_FIELD;
+        if (typeof field === 'string' && field && payload) {
+          try { cost = readCharge(body, payload, field, 1000000); } catch {}
+        }
+        const code = Number(payload?.code ?? 0);
+        pause ||= [401,402,403,429,4001,3106,3107].includes(code);
+        await inspect(response.status, payload, receivedAt, body);
+        ok = response.ok && !!payload && [0,200,2000].includes(code);
+        // Internal callers use only these response fields. Share the decoded
+        // value with them instead of teeing the upstream stream or parsing twice.
+        return {
+          ok: response.ok, status: response.status, headers: response.headers,
+          text: async () => body,
+          json: async () => {
+            if (payload === undefined) throw new SyntaxError('Invalid RedFox JSON');
+            return payload;
+          },
+        };
+      } catch (error) {
+        pause ||= ['auth','balance','rate_limit'].includes(error.reason);
+        throw error;
+      } finally {
+        if (guarded) {
+          mediaSample(env, ctx, site, metric, ok, began, cost);
+          const counted = count('redfox');
+          if (pause) {
+            const seconds = Math.min(300, Math.max(60, Number(response?.headers.get('retry-after')) || 0));
+            try {
+              await budgetDeadline(db.prepare('INSERT INTO media_guard(k,exp) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET exp=max(exp,excluded.exp)')
+                .bind(route, Date.now() + seconds * 1000).run());
+            } catch { await count('guard_error'); }
+          }
+          await counted;
+        }
       }
-    }
+    };
   };
 }
 
 function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(32000)) {
-  const dispatch = mediaDispatch(request, env, site === 'xhs' ? 'xiaohongshu' : site, 'redfox', ctx);
+  const prepareDispatch = mediaDispatch(request, env, site, ctx);
   const owner = crypto.randomUUID();
   const seen = new Set();
   let ordinal = 0;
@@ -351,6 +338,7 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
   };
 
   function checkUpstream(http, payload, receivedAt) {
+    if (http >= 300 && http < 400) throw protection(502);
     const code = /^\d{1,6}$/.test(String(payload?.code)) ? Number(payload.code) : null;
     const message = String(payload?.msg || payload?.message || '');
     let reason;
@@ -365,24 +353,22 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
   }
 
   async function attemptFetch(url, init = {}) {
-    const path = new URL(url).pathname;
-    if (new URL(url).origin !== 'https://redfox.hk') throw protection();
-    if (init.signal?.aborted) throw Object.assign(protection(502), { message: '上游解析请求已超时，请重试' });
-    // Shared spending limits are opt-in. Existing bindings alone must never
-    // block a site when the ledger is closed or lacks a daily allocation.
-    if (env.REDFOX_SHARED_BUDGET !== '1') {
-      const candidate = path + '\n' + (init.body || '');
-      if (seen.has(candidate)) throw new Error('重复候选链接');
-      seen.add(candidate);
-      try {
-        return await dispatch(url, { ...init, signal:clock.signal(init.signal), redirect: 'manual' }, async (response,payload) => {
-          const receivedAt = Date.now();
-          checkUpstream(response.status, payload, receivedAt);
-        });
-      } catch (error) {
-        if (error.protectedStatus) throw error;
-        throw Object.assign(protection(502), { message: '上游解析服务暂不可用，请稍后重试' });
-      }
+    const endpoint = new URL(url);
+    if (endpoint.origin !== 'https://redfox.hk' || endpoint.username || endpoint.password) throw protection();
+    const path = endpoint.pathname;
+    const candidate = path + '\n' + (init.body || '');
+    if (seen.has(candidate)) throw new Error('重复候选链接');
+    seen.add(candidate);
+    let send;
+    try {
+      init = { ...init, signal: clock.signal(init.signal), redirect: 'manual' };
+      init.signal.throwIfAborted?.();
+      send = await prepareDispatch(url, init);
+      if (init.signal.aborted) throw protection(502);
+      if (env.REDFOX_SHARED_BUDGET !== '1') return await send(checkUpstream);
+    } catch (error) {
+      if (error.protectedStatus) throw error;
+      throw Object.assign(protection(502), { message: '上游解析服务暂不可用，请稍后重试' });
     }
     let day, requestId, attempt, receipt;
     const db = env.REDFOX_BUDGET_DB;
@@ -400,9 +386,7 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
       const identity = request.headers.get('Idempotency-Key') ||
         'legacy:' + new Date(Date.now()+28800000).toISOString().slice(0,10) + ':' + input;
       requestId = await digest(JSON.stringify([site,network,identity]));
-      const candidate = await digest(path + '\n' + (init.body || ''));
-      if (seen.has(candidate)) throw new Error('重复候选链接');
-      seen.add(candidate);
+      const candidateHash = await digest(candidate);
       const now = Date.now(), local = now + 28800000;
       day = new Date(local).toISOString().slice(0,10);
       const resetAt = now + 86400000 - (local % 86400000);
@@ -421,7 +405,7 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
         ON CONFLICT DO NOTHING RETURNING ordinal,
           (SELECT receipt_field FROM rf_price WHERE path=rf_attempt.path) AS field,
           (SELECT receipt_scale FROM rf_price WHERE path=rf_attempt.path) AS scale
-      `).bind(requestId,owner,ordinal,candidate,day,network,site,path,day,network,ordinal,requestId,owner).first());
+      `).bind(requestId,owner,ordinal,candidateHash,day,network,site,path,day,network,ordinal,requestId,owner).first());
       if (!row) {
         const previous = await budgetDeadline(db.prepare('SELECT owner FROM rf_attempt WHERE request_id=? AND ordinal=0').bind(requestId).first());
         if (previous && previous.owner !== owner) throw protection(409);
@@ -448,27 +432,15 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
         throw expired ? protection(429, resetAt) : protection(502);
       }
     } catch (error) {
-      if (error.protectedStatus || error.message === '重复候选链接') throw error;
+      if (error.protectedStatus) throw error;
       throw protection();
     }
-    // Ambiguous sends are never refunded or dispatched again by this owner.
-    try {
-      let response, body, receivedAt;
-      const required = receipt.field != null;
+    const required = receipt.field != null;
+    async function settle(http, payload, receivedAt, body) {
+      let actual = null;
       try {
-        response = await fetch(url, { ...init, redirect:'manual' });
-        receivedAt = Date.now();
-        body = await response.clone().text();
-      } catch {
-        if (required) await stopOnUncertainty(db);
-        throw protection(502);
-      }
-      const http = response.status;
-      let payload, actual = null;
-      try {
-        payload = JSON.parse(body);
         if (required) actual = readCharge(body, payload, receipt.field, receipt.scale);
-      } catch { /* A required receipt remains unknown, including HTML and truncated JSON. */ }
+      } catch { /* A malformed or ambiguous receipt remains unknown. */ }
       try {
         const confirmation = db.prepare(
           'UPDATE rf_attempt SET upstream_http=?, actual=? WHERE request_id=? AND ordinal=? AND owner=? ' +
@@ -488,8 +460,8 @@ function redfoxClient(request, env, site, input, ctx, clock = mediaDeadline(3200
         throw protection();
       }
       checkUpstream(http, payload, receivedAt);
-      return response;
-    } catch (e) { throw e.protectedStatus ? e : protection(502); }
+    }
+    return send(settle, required ? () => stopOnUncertainty(db) : null);
   }
 }
 
@@ -516,8 +488,10 @@ async function releaseSuccess(db,key) {
   } catch { /* Keep the slot on uncertain completion. */ }
 }
 
-async function withSuccessSlot(db,key,limit,parse,cooldownUntil = 0) {
-  const denied = await holdSuccess(db,key,limit);
+async function withSuccessSlot(db,key,limit,parse,cooldownUntil = 0,renew = false) {
+  // A single-use renewal already consumed its slot. Only mediaTask may set
+  // renew after checking the request binding and deleting its unexpired token.
+  const denied = renew ? null : await holdSuccess(db,key,limit);
   if (denied) return denied;
   let failure;
   let uncertain = false;
@@ -529,7 +503,7 @@ async function withSuccessSlot(db,key,limit,parse,cooldownUntil = 0) {
     if (!error.protectedStatus) throw error;
     failure = error;
   } finally {
-    if (!uncertain) await releaseSuccess(db,key);
+    if (!renew && !uncertain) await releaseSuccess(db,key);
   }
   // The release itself can take time. Only form Retry-After once it has settled.
   return protectionResponse(failure, cooldownUntil);

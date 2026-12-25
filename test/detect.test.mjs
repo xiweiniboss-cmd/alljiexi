@@ -132,3 +132,24 @@ test('微博：sina.com.cn 认（和微博站白名单一致），冒充的不�
   for (const u of ['https://sina.com.cn.evil.example/x', 'https://fakesina.com.cn/x', 'https://sina.com.cn-evil.com/x'])
     assert.equal(detect(u).reason, 'unknown', u);
 });
+
+test('Instagram、X 和 Twitter 识别后只通过 hash 交给分站', () => {
+  for (const [id, domain, input] of [
+    ['ins','insjiexi.xiweiniboss.workers.dev','https://www.instagram.com/reel/AbCdef/'],
+    ['ins','insjiexi.xiweiniboss.workers.dev','https://instagr.am/p/Abcde/'],
+    ['x','xxiazaibykele.pages.dev','https://x.com/name/status/1234'],
+    ['x','xxiazaibykele.pages.dev','https://twitter.com/name/status/1234'],
+  ]) {
+    const result = detect(input);
+    assert.equal(result.site.id,id);
+    assert.equal(result.site.redfox,undefined);
+    assert.equal(targetHref(result.site,input),'https://' + domain + '/#url=' + encodeURIComponent(input));
+  }
+  for (const bad of ['https://x.com.example.org/name', 'https://fakeinstagram.com/a','https://x.com:8080/name']) {
+    assert.equal(detect(bad).ok,false);
+  }
+});
+test('B站 av 号按完整正整数识别', () => {
+  assert.equal(detect('视频 AV170001').url,'https://www.bilibili.com/video/av170001');
+  for (const text of ['av0','av1bad','Nav123','av12345678901234567','https://example.org/av12','https://me@www.bilibili.com/video/av12']) assert.equal(detect(text).ok,false);
+});

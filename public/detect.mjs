@@ -28,7 +28,7 @@ function parseUrl(u) {
   try {
     const x = new URL(u);
     if (x.protocol !== 'http:' && x.protocol !== 'https:') return null;
-    if (x.username || x.password) return null;
+    if (x.port || x.username || x.password) return null;
     return x;
   } catch { return null; }
 }
@@ -61,7 +61,8 @@ export function extractUrls(text) {
 function bareBilibili(text) {
   const m = String(text || '').match(/(?:^|[^A-Za-z0-9])(BV1[0-9A-Za-z]{9})(?![0-9A-Za-z])/);
   if (m) return 'https://www.bilibili.com/video/' + m[1];
-  return '';
+  const av = String(text || '').match(/(?:^|[^A-Za-z0-9])av([1-9]\d{0,15})(?![0-9A-Za-z])/i);
+  return av ? 'https://www.bilibili.com/video/av' + av[1] : '';
 }
 
 // 结果：{ ok, site, url, reason }
@@ -75,7 +76,7 @@ export function detect(text) {
     const site = siteForHost(new URL(u).hostname);
     if (site) return site.enabled ? { ok: true, site, url: u } : { ok: false, reason: 'disabled', site, url: u };
   }
-  const bv = bareBilibili(t);
+  const bv = urls.length || t.includes('://') ? '' : bareBilibili(t);
   if (bv) {
     const site = SITES.find((s) => s.id === 'bilibili');
     return { ok: true, site, url: bv };

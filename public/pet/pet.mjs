@@ -1,4 +1,4 @@
-import { togglePrompt, closePrompt, positionPrompt, syncPetPrompt } from './feedback.mjs?v=6';
+import { togglePrompt, closePrompt, measurePrompt, positionPrompt, syncPetPrompt } from './feedback.mjs?v=7';
 
 const pet = document.querySelector('#pet');
 const button = document.querySelector('#petButton');
@@ -20,28 +20,45 @@ function save() {
 
 const actions = document.querySelector('#form .row');
 const parse = document.querySelector('#goBtn');
+const header = document.querySelector('.coast-scene .topbar');
+let label, placeFrame = 0, translated = 0;
 function place() {
+  if (!placeFrame) placeFrame = requestAnimationFrame(layout);
+}
+function layout() {
+  placeFrame = 0;
   if (pet.hidden || drag) return;
-  pet.classList.toggle('left', settings.left === true);
-  if (Number.isFinite(settings.bottom)) {
-    pet.style.bottom = Math.max(12, Math.min(settings.bottom, innerHeight - pet.offsetHeight - 12)) + 'px';
+  const height = pet.offsetHeight;
+  const bottom = Number.isFinite(settings.bottom)
+    ? Math.max(12, Math.min(settings.bottom, innerHeight - height - 12)) + 'px' : '';
+  const onLeft = settings.left === true;
+  if (pet.classList.contains('left') !== onLeft || pet.style.bottom !== bottom) {
+    pet.classList.toggle('left', onLeft);
+    pet.style.bottom = bottom;
+    place();
+    return;
   }
-  // Keep the parse controls accessible on short screens without overwriting the saved position.
+  // Read all geometry first. The next translation is accounted for when
+  // positioning the prompt, without forcing layout again after the write.
   const coast = isRossi();
   const row = (coast ? parse : actions).getBoundingClientRect();
-  const label = coast && document.querySelector('#form .coast-label');
-  const start = label ? label.getBoundingClientRect().top : row.top;
-  const { offsetTop: top, offsetLeft: left, offsetHeight: height, offsetWidth: width } = pet;
-  const header = coast && document.querySelector('.coast-scene .topbar');
-  const minTop = header ? Math.max(8, header.getBoundingClientRect().bottom + 6) : 8;
+  if (coast && !label?.isConnected) label = document.querySelector('#form .coast-label');
+  const start = coast && label ? label.getBoundingClientRect().top : row.top;
+  const { offsetTop: top, offsetLeft: left, offsetWidth: width } = pet;
+  const minTop = coast && header ? Math.max(8, header.getBoundingClientRect().bottom + 6) : 8;
   let y = Math.max(minTop, top);
   if (left < row.right && left + width > row.left && y < row.bottom + 6 && y + height > start - 6) {
     const below = row.bottom + 6;
     const above = start - 6 - height;
     y = below + height + 8 <= innerHeight ? below : Math.max(minTop, above);
   }
-  pet.style.translate = y === top ? '' : '0 ' + (y - top) + 'px';
-  positionPrompt();
+  const shift = y - top;
+  const prompt = measurePrompt(shift - translated);
+  if (translated !== shift) {
+    pet.style.translate = shift ? '0 ' + shift + 'px' : '';
+    translated = shift;
+  }
+  positionPrompt(prompt);
 }
 
 const interact = '/pet/interact.webp';
@@ -55,7 +72,7 @@ function reset() {
 function syncSkin() {
   const coast = isRossi();
   syncPetPrompt(coast);
-  const next = coast ? '/rossi-pet.svg?v=2' : '/pet/idle.webp';
+  const next = coast ? '/rossi-pet.svg?v=3' : '/closure-pet.webp';
   if (idle !== next) {
     pet.hidden = true;
     idle = next;
@@ -129,17 +146,21 @@ button.onpointermove = e => {
   if (!moved) closePrompt();
   moved = true;
   const r = drag.rect;
-  const x = Math.max(8 - r.left, Math.min(dx, innerWidth - r.right - 8));
-  const y = Math.max(12 - r.top, Math.min(dy, innerHeight - r.bottom - 12));
-  pet.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  drag.dx = Math.max(8 - r.left, Math.min(dx, innerWidth - r.right - 8));
+  drag.dy = Math.max(12 - r.top, Math.min(dy, innerHeight - r.bottom - 12));
+  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
+    drag.frame = 0;
+    pet.style.transform = 'translate(' + drag.dx + 'px,' + drag.dy + 'px)';
+  });
 };
 button.onlostpointercapture = e => {
   if (drag?.id !== e.pointerId) return;
+  const { frame, rect, dx, dy } = drag;
+  if (frame) cancelAnimationFrame(frame);
   drag = null;
   if (!moved) return;
-  const r = pet.getBoundingClientRect();
-  settings.left = r.left + r.width / 2 < innerWidth / 2;
-  settings.bottom = Math.round(innerHeight - r.bottom);
+  settings.left = rect.left + dx + rect.width / 2 < innerWidth / 2;
+  settings.bottom = Math.round(innerHeight - rect.bottom - dy);
   pet.style.transform = '';
   place();
   save();

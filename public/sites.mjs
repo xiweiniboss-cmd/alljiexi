@@ -37,4 +37,14 @@ export const SITES = [
     url: 'https://weibojiexiceshi.xiweiniboss.workers.dev/', color: '#be123c', enabled: true,
     hosts: ['weibo.com', 'weibo.cn', 't.cn', 'sina.cn', 'sina.com.cn'],
   },
+  {
+    id: 'ins', name: 'Instagram', desc: '帖子、Reels 和图片',
+    url: 'https://insjiexi.xiweiniboss.workers.dev/', color: '#b8216d', enabled: true,
+    hosts: ['instagram.com', 'instagr.am'],
+  },
+  {
+    id: 'x', name: 'X / Twitter', desc: '推文视频下载',
+    url: 'https://xxiazaibykele.pages.dev/', color: '#303944', enabled: true,
+    hosts: ['x.com', 'twitter.com'],
+  },
 ];

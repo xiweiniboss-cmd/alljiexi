@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequest } from '../functions/api/chat/[route].js';
 
-function setup(t) {
+function setup(t, origin = 'https://alljiexi.pages.dev') {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(readFileSync(new URL('helpers/chat.sql', import.meta.url), 'utf8'));
@@ -17,7 +17,6 @@ function setup(t) {
     });
     return wrap();
   } } };
-  const origin = 'https://alljiexi.pages.dev';
   const call = (path, cookie = '', data, source = origin) => onRequest({ env,
     request: new Request(origin + '/api/chat/' + path, {
       method: data ? 'POST' : 'GET', body: data instanceof FormData ? data : JSON.stringify(data),
@@ -74,6 +73,7 @@ test('附件只允许真实媒体、有效会话和限定文件的一次性授�
       return Response.json({ success: true, hostname: 'alljiexi.pages.dev', action: 'feedback' });
     }
     assert.equal(url, 'https://allfeedback.pages.dev/api/attachment');
+    assert.ok(options.signal instanceof AbortSignal);
     const { headers, method, body } = options;
     const token = headers.get('Authorization').slice(7);
     const key = headers.get('X-Chat-Key');
@@ -186,4 +186,35 @@ test('首条消息完整响应丢失后凭预先签发的 Cookie 和重新验证
   assert.deepEqual(counts(),before);
   assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get().n,1);
   assert.equal(db.prepare('SELECT unread_admin FROM chat_sessions').get().unread_admin,1);
+});
+
+test('主域反馈核对本域回执，避免跨域通用', async t => {
+  const { call } = setup(t, 'https://mifan.loc.cc');
+  const verify = { success:true, hostname:'alljiexi.pages.dev', action:'feedback' };
+  t.mock.method(globalThis, 'fetch', () => Response.json(verify));
+  const data = {body:'反馈',turnstile:'ok'};
+  assert.equal((await call('status')).status,200);
+  assert.equal((await call('send','',data)).status,403);
+  verify.hostname = 'mifan.loc.cc';
+  assert.equal((await call('send','',data)).status,200);
+  assert.equal((await setup(t,'https://preview.alljiexi.pages.dev').call('status')).status,503);
+});
+
+test('附件 Range 以流返回，拒绝错误长度且不提前缓存整个正文', async () => {
+  const { readChatFile, fileResponse } = await import('../lib/chat-range.js');
+  let writer;
+  const stream = new ReadableStream({start(controller){writer=controller;}});
+  const bucket = {
+    head:async()=>({size:100}),
+    get:async()=>({size:100,body:stream,range:{offset:4,length:3}}),
+  };
+  const obj = await readChatFile(bucket,'key','bytes=4-6');
+  const res = fileResponse(obj,new Headers());
+  assert.equal(res.status,206);
+  assert.equal(res.headers.get('Content-Range'),'bytes 4-6/100');
+  writer.enqueue(Uint8Array.of(1,2,3));
+  writer.close();
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()),Uint8Array.of(1,2,3));
+  bucket.get=async()=>({size:100,body:Uint8Array.of(1,2),range:{offset:4,length:3}});
+  assert.equal((await readChatFile(bucket,'key','bytes=4-6')).status,503);
 });

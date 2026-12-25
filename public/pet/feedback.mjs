@@ -224,15 +224,28 @@ async function poll() {
   }
 }
 
-export function positionPrompt() {
-  if (prompt.hidden) return;
+export function measurePrompt(delta = 0) {
+  if (prompt.hidden) return null;
   const rect = petButton.getBoundingClientRect();
   const height = prompt.offsetHeight;
-  const below = rect.top < height + 18 && innerHeight - rect.bottom > rect.top;
-  prompt.classList.toggle('below', below);
-  const top = below ? rect.bottom + 8 : rect.top - height - 8;
-  const offset = Math.max(10 - top, Math.min(0, innerHeight - top - height - 10));
-  prompt.style.translate = '0 ' + offset + 'px';
+  const below = rect.top + delta < height + 18 && innerHeight - rect.bottom - delta > rect.top + delta;
+  const top = (below ? rect.bottom + 8 : rect.top - height - 8) + delta;
+  return { below, offset: Math.max(10 - top, Math.min(0, innerHeight - top - height - 10)) };
+}
+
+export function positionPrompt(placement) {
+  if (!placement || prompt.hidden) return;
+  prompt.classList.toggle('below', placement.below);
+  prompt.style.translate = '0 ' + placement.offset + 'px';
+}
+
+let promptFrame = 0;
+function schedulePrompt() {
+  if (prompt.hidden || promptFrame) return;
+  promptFrame = requestAnimationFrame(() => {
+    promptFrame = 0;
+    positionPrompt(measurePrompt());
+  });
 }
 
 export function closePrompt() {
@@ -256,12 +269,12 @@ export function togglePrompt() {
   $('promptText').textContent = rossi ? '需要帮忙吗？我可以帮你联系站长。' : lines[line++ % lines.length];
   prompt.hidden = false;
   petButton.setAttribute('aria-expanded', 'true');
-  positionPrompt();
+  schedulePrompt();
   if (rossi) $('startFeedback').focus({ preventScroll: true });
   poll();
 }
 
-new ResizeObserver(positionPrompt).observe(prompt);
+new ResizeObserver(schedulePrompt).observe(prompt);
 $('closePrompt').onclick = () => { closePrompt(); petButton.focus(); };
 function dismissOutside(event) {
   if (!prompt.hidden && !$('pet').contains(event.target)) closePrompt();

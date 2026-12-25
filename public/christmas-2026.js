@@ -5,6 +5,7 @@
   const key = 'christmas-2026:hide';
   let timer, host, dialog;
   function mount() {
+    document.documentElement.classList.add('holiday-active');
     host = document.createElement('div');
     host.id = 'christmas-2026';
     const root = host.attachShadow({mode:'open'});
@@ -40,12 +41,11 @@
     element.hidden = true;
     sheet.onload = () => {
       if (host !== element) return;
-      document.documentElement.classList.add('christmas-2026');
       element.hidden = false;
       if (!check.checked) dialog.showModal();
     };
-    sheet.onerror = () => { element.remove(); if (host === element) host = null; };
-    document.body.prepend(element);
+    sheet.onerror = () => { document.documentElement.classList.remove('holiday-active'); element.remove(); if (host === element) host = null; };
+    document.getElementById('holiday-slot').appendChild(element);
   }
   function sync() {
     clearTimeout(timer);
@@ -55,7 +55,7 @@
     } else if (host) {
       dialog.close();
       host.remove();
-      document.documentElement.classList.remove('christmas-2026');
+      document.documentElement.classList.remove('holiday-active');
       host = null;
     }
     if (now < end) timer = setTimeout(sync, Math.min(2147483647, (now < start ? start : end) - now));

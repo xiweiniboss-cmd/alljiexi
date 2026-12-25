@@ -1,33 +1,30 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html data-holiday="2026" lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>解析总入口 · 粘贴链接自动识别平台</title>
-<meta name="description" content="粘贴抖音、快手、小红书、B站、YouTube、TikTok 的分享文字或链接，自动识别并解析，微博和 TikTok 跳转到对应解析站。">
+<meta name="description" content="粘贴抖音、快手、小红书、B站、YouTube 的分享文字或链接，自动识别并解析，微博、TikTok、Instagram 和 X 跳转到对应解析站。">
 <meta name="theme-color" content="#f4eedc">
 <meta name="referrer" content="no-referrer">
-<script src="/skins.js?v=perf1"></script>
-<script defer src="/video-save.js?v=11"></script>
-<script defer fetchpriority="high" src="/coast.js?v=perf1"></script>
+<script src="/skins.js?v=perf2"></script>
+<script defer src="/video-save.js?v=12"></script>
+<script defer fetchpriority="high" data-coast-placeholder="粘贴作品链接或分享文字…" src="/coast.js?v=layout2"></script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141415'/%3E%3Cpath d='M14 24V14h10M40 14h10v10M50 40v10H40M24 50H14V40' fill='none' stroke='%23ededed' stroke-width='4'/%3E%3Cpath d='M27 22v20l16-10z' fill='%23ededed'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:title" content="解析总入口">
 <meta property="og:description" content="粘贴任意平台的分享文字，自动识别并解析，或打开对应的解析站。">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 <link rel="stylesheet" href="/skins.css">
 <link rel="stylesheet" href="/pet/pet.css?v=5">
-<link rel="stylesheet" href="/coast.css?v=pet3">
+<link rel="stylesheet" href="/coast.css?v=layout2">
 <link rel="modulepreload" href="/sites.mjs">
 <link rel="modulepreload" href="/detect.mjs">
 <link rel="modulepreload" href="/verification.mjs?v=2">
-<script defer src="/christmas-2026.js?v=2"></script>
 </head>
 <body>
+<div id="holiday-slot"></div>
   <div class="coast-only coast-scene">
-    <div class="coast-only coast-film" aria-hidden="true">
-      <video id="coastPortrait" data-src="/rossi-motion.mp4" data-mobile-src="/rossi-mobile.mp4" muted loop playsinline preload="none" disablepictureinpicture tabindex="-1"></video>
-    </div>
     <header class="topbar">
       <svg class="coast-only coast-logo" viewBox="0 0 44 40" aria-hidden="true">
         <path fill="currentColor" d="M1 13Q1 7 7 7h5l3-5h13l3 5h6q6 0 6 6v19q0 6-6 6H7q-6 0-6-6Z"/>
@@ -64,6 +61,34 @@
         <h1><span class="coast-only coast-title "><span class="platform">全平台<svg aria-hidden="true" viewBox="0 0 100 80"><path d="M6 49Q11 0 20 2Q28 1 13 50ZM33 53Q68 6 72 18Q77 23 39 59ZM49 70Q99 47 96 65Q95 70 50 78Z"/></svg></span><br>链接解析</span></h1>
         <p class="coast-only coast-sub"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h2q7 0 7 8h9m-4-4 4 4-4 4M3 20h2q7 0 7-8"/></svg>自动识别<i></i><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 1-3 3a4.3 4.3 0 0 0 6 6l3-3m-4-8 3-3a4.3 4.3 0 0 1 6 6l-3 3"/></svg>分享链接<i></i><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>独立站点</p>
       </section>
+
+      <form class="card work work-card" id="form" autocomplete="off" novalidate>
+        <div class="coast-only" data-coast-head>
+        <!-- shared coast label -->
+        <div class="coast-label">
+          <label class="link-label" for="input"><span class="coast-only"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 1-3 3a4.3 4.3 0 0 0 6 6l3-3m-4-8 3-3a4.3 4.3 0 0 1 6 6l-3 3"/></svg></span>作品分享链接</label>
+          <button class="coast-only" id="coastHelp" type="button" aria-controls="coastGuide" aria-expanded="false">如何复制链接<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1.5 1-1.5 1.5-1.5 2.5m0 3v.1"/></svg></button>
+        </div>
+        <p id="coastGuide" class="coast-only" hidden>打开作品，点击分享按钮，选择「复制链接」，再回到这里粘贴。也可以直接复制浏览器地址栏中的链接。</p>
+        <!-- end shared coast label -->
+        <div class="input-shell">
+          <textarea id="input" rows="4" maxlength="5000" spellcheck="false" placeholder="例如：7.43 复制打开抖音，看看【某某的作品】… https://v.douyin.com/xxxxxx/" class="coast-entry"></textarea>
+          <div class="input-tools"><button type="button" class="btn ghost" id="clearBtn">清空</button><button type="button" class="btn ghost" id="pasteBtn">粘贴</button></div>
+        </div>
+        </div>
+        <button type="submit" class="btn primary coast-go" id="goBtn">开始解析</button>
+        <label class="field-label" for="input">分享文字或链接</label>
+        <template data-coast-home="input"></template>
+        <div class="row">
+          <template data-coast-home="paste"></template>
+          <template data-coast-home="clear"></template>
+          <template data-coast-home="parse"></template>
+        </div>
+        <div id="verification" data-sitekey="0x4AAAAAAGauqbrko4csOBFI"></div>
+        <p class="muted">请仅保存你自己的作品，或已获授权保存的内容。</p>
+        <div class="result" id="result" role="status" aria-live="polite" hidden></div>
+        <div class="coast-only coast-stats"><p class="jx-quota">本站今日剩余成功解析 <b id="quotaCount">-</b> 次</p><small id="quotaNote" role="status"></small></div>
+      </form>
     </div>
   </div>
 
@@ -77,36 +102,35 @@
       <div class="brand-name">解析总入口</div>
       <div class="brand-sub">无水印下载</div>
     </div>
-    <p class="jx-quota">本站今日剩余成功解析 <b id="quotaCount">-</b> 次</p>
+    <template data-coast-home="quota"></template>
     <button type="button" class="theme-btn" id="themeBtn" aria-label="切换显示皮肤">
       <svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
     </button>
   </header>
-  <small id="quotaNote" role="status"></small>
+  <template data-coast-home="note"></template>
 
   <main>
     <section class="hero">
       <h1>一个框，<br>解析所有平台</h1>
-      <p class="sub">把 App 里复制的分享文字整段粘进来，不用挑链接。抖音、快手、小红书、B站和 YouTube 可在这里解析。微博和 TikTok 会带着链接打开对应的解析站。</p>
+      <p class="sub">把 App 里复制的分享文字整段粘进来，不用挑链接。抖音、快手、小红书、B站和 YouTube 可在这里解析。微博、TikTok、Instagram 和 X 会带着链接打开对应的解析站。</p>
 
-      <form class="card work" id="form" autocomplete="off" novalidate>
-        <label class="field-label" for="input">分享文字或链接</label>
-        <textarea id="input" rows="4" maxlength="5000" spellcheck="false" placeholder="例如：7.43 复制打开抖音，看看【某某的作品】… https://v.douyin.com/xxxxxx/"></textarea>
-        <div class="row">
-          <button type="button" class="btn ghost" id="pasteBtn">粘贴</button>
-          <button type="button" class="btn ghost" id="clearBtn">清空</button>
-          <button type="submit" class="btn primary" id="goBtn">开始解析</button>
-        </div>
-        <div id="verification" data-sitekey="0x4AAAAAAGauqbrko4csOBFI"></div>
-        <p class="muted">请仅保存你自己的作品，或已获授权保存的内容。</p>
-        <div class="result" id="result" role="status" aria-live="polite" hidden></div>
-      </form>
+      <template data-coast-home="work"></template>
     </section>
 
     <section class="sites" id="sites">
       <h2>全部解析站</h2>
-      <ul class="grid" id="grid"></ul>
+      <ul class="grid" id="grid">
+        <li><a class="site" data-platform="douyin" href="https://douyinqushuiyin.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">抖音</span><span class="site-desc">视频、图集去水印</span></span></a></li>
+        <li><a class="site" data-platform="kuaishou" href="https://kuaishoujiexi.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">快手</span><span class="site-desc">视频、图集去水印</span></span></a></li>
+        <li><a class="site" data-platform="xiaohongshu" href="https://xiaohongshuqushuiyin.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">小红书</span><span class="site-desc">笔记图片、视频、实况</span></span></a></li>
+        <li><a class="site" data-platform="bilibili" href="https://bilibilishipinjiexi.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">B站</span><span class="site-desc">视频下载</span></span></a></li>
+        <li><a class="site" data-platform="youtube" href="https://youtubejiexisite.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">YouTube</span><span class="site-desc">视频、Shorts 下载</span></span></a></li>
+        <li><a class="site" data-platform="tiktok" href="https://tiktokshipingjiexi.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">TikTok</span><span class="site-desc">视频、图集去水印</span></span></a></li>
+        <li><a class="site" data-platform="weibo" href="https://weibojiexiceshi.xiweiniboss.workers.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">微博</span><span class="site-desc">图片、实况、视频</span></span></a></li>
+        <li><a class="site" data-platform="ins" href="https://insjiexi.xiweiniboss.workers.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">Instagram</span><span class="site-desc">帖子、Reels 和图片</span></span></a></li>
+        <li><a class="site" data-platform="x" href="https://xxiazaibykele.pages.dev/" rel="noopener"><span class="dot"></span><span class="site-body"><span class="site-name">X / Twitter</span><span class="site-desc">推文视频下载</span></span></a></li>
+      </ul>
     </section>
 
     <section class="notes">
@@ -182,6 +206,6 @@
 </dialog>
 <noscript><p class="noscript">需要开启 JavaScript 才能自动识别。也可以直接点上面的站点卡片。</p></noscript>
 <script type="module" src="app.mjs?v=13"></script>
-<script type="module" src="/pet/pet.mjs?v=7"></script>
+<script type="module" src="/pet/pet.mjs?v=8"></script>
 </body>
 </html>

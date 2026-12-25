@@ -9,3 +9,27 @@
 /*.mjs
   Content-Type: text/javascript; charset=utf-8
   Cache-Control: public, max-age=300
+
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/closure-*.webp
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/closure.webp
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/rossi-*.webp
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/rossi-*.svg
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/closure-walk.svg
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/platform/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/pet/*.webp
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400

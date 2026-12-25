@@ -15,7 +15,7 @@ function resources(data) {
     if (typeof raw !== 'string') return;
     let url;
     try { url = new URL(raw.startsWith('//') ? 'https:' + raw : raw); } catch { return; }
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return;
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) return;
     if (!found.has(url.href)) found.set(url.href, { url: url.href, label });
   }
   for (const key of ['resources', 'resource', 'medias', 'media_list']) {
@@ -38,15 +38,37 @@ function resources(data) {
   return [...found.values()];
 }
 
+async function readSubmission(request) {
+  const maxBytes = 16 * 1024;
+  if (!request.body || Number(request.headers.get('Content-Length')) > maxBytes) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0, text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch { return null; }
+  finally { reader.releaseLock(); }
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   if (request.headers.get('Origin') !== new URL(request.url).origin) return reply({}, 403);
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return reply({}, 415);
-  const body = await request.json().catch(() => null);
+  const body = await readSubmission(request);
   let url;
   try { url = new URL(body?.url); } catch { return reply({ error: '链接无效。' }, 400); }
   const site = siteForHost(url.hostname);
-  if (!site?.enabled || !site.redfox || !['https:', 'http:'].includes(url.protocol) ||
+  if (!site?.enabled || !site.redfox || url.protocol !== 'https:' ||
       url.username || url.password || url.port || url.href.length > 5000) {
     return reply({ error: '这个链接不支持在本站解析。' }, 400);
   }
@@ -80,5 +102,5 @@ export async function onRequestPost(context) {
       if (e.protectedStatus) throw e;
       return reply({ error: '暂时无法解析这个链接，请稍后重试。' }, 502);
     }
-  }, admission.cooldownUntil);
+  }, admission.cooldownUntil, admission.task.renew);
 }
