@@ -84,11 +84,6 @@ export async function onRequestPost(context) {
         headers: { 'Content-Type': 'application/json', REDFOX_API_KEY: key, 'X-API-KEY': key },
         body: JSON.stringify({ url: url.href, source: 'alljiexi' }),
       });
-      if (upstream.status === 429) {
-        const limited = reply({ error: '解析请求过多，请稍后再试。' }, 429);
-        limited.headers.set('Retry-After', upstream.headers.get('Retry-After') || '60');
-        return limited;
-      }
       if (!upstream.ok) throw new Error();
       const payload = await upstream.json();
       if (payload.code && Number(payload.code) !== 2000) throw new Error();

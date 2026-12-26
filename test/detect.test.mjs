@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { detect, extractUrls, targetHref, hostMatches } from '../public/detect.mjs';
+
+test('preload, app and feedback share a single versioned detector URL', () => {
+  const page = new URL('../public/index.html', import.meta.url);
+  const html = readFileSync(page, 'utf8');
+  const preload = html.match(/rel="modulepreload" href="([^"]*\/detect\.mjs[^"]*)"/);
+  assert.ok(preload);
+  const origin = new URL('https://example.invalid/');
+  for (const path of ['app.mjs', 'pet/feedback.mjs']) {
+    const script = readFileSync(new URL(path, page), 'utf8');
+    const ref = script.match(/from ['"]([^'"]*\/detect\.mjs[^'"]*)['"]/);
+    assert.ok(ref, path);
+    assert.equal(new URL(ref[1], new URL(path, origin)).href, new URL(preload[1], origin).href, path);
+  }
+});
 
 const cases = [
   ['douyin', '7.43 复制打开抖音，看看【小明的作品】今天天气真好 # 日常 # vlog  https://v.douyin.com/iRNBho6u/ s@E.uf 09/24 cAa:/ ', 'https://v.douyin.com/iRNBho6u/'],

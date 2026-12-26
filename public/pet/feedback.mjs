@@ -1,4 +1,4 @@
-import { detect } from '../detect.mjs';
+import { detect } from '../detect.mjs?v=2';
 import { verifyVisitor } from '../verification.mjs?v=2';
 
 const $ = id => document.getElementById(id);
