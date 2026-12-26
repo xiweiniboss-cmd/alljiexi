@@ -1,18 +1,20 @@
 // 从杂乱的分享文字里抽出链接，并识别是哪个平台。纯函数，浏览器和 Node 都能用。
 import { SITES } from './sites.mjs';
 
-// 链接里允许出现的字符（RFC 3986 的子集）；中文、空格、中文标点都算链接结束
-const URL_CHARS = "[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'*+,;=%]";
-const SCHEME_RE = new RegExp('https?://' + URL_CHARS + '+', 'gi');
+// 路径、参数和片段中的分享文案到中文标点为止。保留完整域名给 URL 校验，
+// 避免把 b23.tv。example.org 这类含全角句点的外站地址截成 b23.tv。
+const URL_CHARS = "[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]";
+const SCHEME_RE = new RegExp("https?://[^\\s\"'<>/?#]+(?:[/?#]" + URL_CHARS + "*)?", 'gi');
 // 没写 http 的裸域名，比如「v.douyin.com/iABC123/」
 const BARE_RE = new RegExp('(?:^|[^A-Za-z0-9.@/-])((?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}(?::\\d+)?/' + URL_CHARS + '*)', 'g');
-const TRAIL_RE = /[.,;:!?'*\]]+$/;
+const TRAIL_RE = /[.,;:!?'*\]，。；：？！）、】」』》〉”’…]+$/;
 
 function tidy(u) {
-  let s = u.replace(TRAIL_RE, '');
-  // 去掉末尾不配对的右括号（分享文字常见「(链接)」）
-  while (s.endsWith(')') && (s.match(/\(/g) || []).length < (s.match(/\)/g) || []).length) s = s.slice(0, -1);
-  return s;
+  const s = u.replace(TRAIL_RE, '');
+  // 保留参数内成对的括号，只去掉包在分享链接外的右括号。
+  if (!s.endsWith(')')) return s;
+  const extra = (s.match(/\)/g) || []).length - (s.match(/\(/g) || []).length;
+  return extra > 0 ? s.replace(/\)+$/, tail => tail.slice(extra)) : s;
 }
 
 export function hostMatches(host, list) {
@@ -59,10 +61,10 @@ export function extractUrls(text) {
 
 // B站只贴了 BV 号 / av 号时也能认
 function bareBilibili(text) {
-  const m = String(text || '').match(/(?:^|[^A-Za-z0-9])(BV1[0-9A-Za-z]{9})(?![0-9A-Za-z])/);
-  if (m) return 'https://www.bilibili.com/video/' + m[1];
-  const av = String(text || '').match(/(?:^|[^A-Za-z0-9])av([1-9]\d{0,15})(?![0-9A-Za-z])/i);
-  return av ? 'https://www.bilibili.com/video/av' + av[1] : '';
+  if (/\/\/|\.[a-z]{2,}(?::\d+)?[/?#]/i.test(text)) return '';
+  const id = text.match(/(?:^|[^\w./@=])(BV1[0-9A-Za-z]{9}|av[1-9]\d{0,15})(?![\w/@=]|\.[a-z0-9])/i)?.[1];
+  if (!id) return '';
+  return 'https://www.bilibili.com/video/' + id.replace(/^bv/i, 'BV').replace(/^av/i, 'av');
 }
 
 // 结果：{ ok, site, url, reason }
@@ -76,7 +78,7 @@ export function detect(text) {
     const site = siteForHost(new URL(u).hostname);
     if (site) return site.enabled ? { ok: true, site, url: u } : { ok: false, reason: 'disabled', site, url: u };
   }
-  const bv = urls.length || t.includes('://') ? '' : bareBilibili(t);
+  const bv = urls.length ? '' : bareBilibili(t);
   if (bv) {
     const site = SITES.find((s) => s.id === 'bilibili');
     return { ok: true, site, url: bv };

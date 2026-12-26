@@ -1,5 +1,5 @@
 import { SITES } from './sites.mjs';
-import { detect, targetHref } from './detect.mjs';
+import { detect, targetHref } from './detect.mjs?v=2';
 
 import { verifyVisitor } from './verification.mjs?v=2';
 

@@ -18,6 +18,9 @@ const cases = [
   ['bilibili', 'https://www.bilibili.com/video/BV1GJ411x7h7/?spm_id_from=333.1007&vd_source=abc', 'https://www.bilibili.com/video/BV1GJ411x7h7/?spm_id_from=333.1007&vd_source=abc'],
   ['bilibili', 'https://m.bilibili.com/video/BV1GJ411x7h7', 'https://m.bilibili.com/video/BV1GJ411x7h7'],
   ['bilibili', '这个视频 BV1GJ411x7h7 好看', 'https://www.bilibili.com/video/BV1GJ411x7h7'],
+  ['bilibili', '看这个bv1GJ411x7h7吧', 'https://www.bilibili.com/video/BV1GJ411x7h7'],
+  ['bilibili', '（https://b23.tv/xyz?p=3&v=a%2Bb%EF%BC%89#reply）。', 'https://b23.tv/xyz?p=3&v=a%2Bb%EF%BC%89#reply'],
+  ['bilibili', '看这个 (https://b23.tv/xy?q=(a+b)).', 'https://b23.tv/xy?q=(a+b)'],
   ['bilibili', '【标题】 https://bili2233.cn/xYz9876', 'https://bili2233.cn/xYz9876'],
   ['bilibili', '【标题】 https://bili22.cn/aB12cD3', 'https://bili22.cn/aB12cD3'],
   ['bilibili', '【标题】 https://bili23.cn/aB12cD3', 'https://bili23.cn/aB12cD3'],
@@ -152,4 +155,12 @@ test('Instagram、X 和 Twitter 识别后只通过 hash 交给分站', () => {
 test('B站 av 号按完整正整数识别', () => {
   assert.equal(detect('视频 AV170001').url,'https://www.bilibili.com/video/av170001');
   for (const text of ['av0','av1bad','Nav123','av12345678901234567','https://example.org/av12','https://me@www.bilibili.com/video/av12']) assert.equal(detect(text).ok,false);
+});
+
+test('不把外站链接或其他标识符中的片段当作独立的 B 站编号', () => {
+  for (const text of [
+    'clip_BV1GJ411x7h7', 'BV1GJ411x7h7z', 'BV1GJ411x7h',
+    'example.org?v=BV1GJ411x7h7', '//example.org/av170001',
+    'https://x@b23.tv/BV1GJ411x7h7', 'https://b23.tv。example.org/BV1GJ411x7h7',
+  ]) assert.equal(detect(text).ok, false, text);
 });
