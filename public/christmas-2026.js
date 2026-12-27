@@ -39,8 +39,7 @@
       lights = Array.from({length: 54}, (_, i) => {
         const tail = i / 54;
         const node = circle((0.67 - 0.31 * tail) * (1 + 0.18 * Math.cos(i * 4)));
-        node.setAttribute('fill', ['#fff', '#bc96ff', '#faf4ff', '#7838f2'][i % 4]);
-        node.setAttribute('opacity', 1 - 0.55 * tail);
+        node.setAttribute('fill', '#fff');
         return {node, lag: 0.19 * tail, offset: Math.sin(i * 2.4) * (0.65 + tail)};
       });
     }
@@ -112,7 +111,7 @@
     const curve = 'M22 12C17 5 14 3 10 3C-1 3 -1 21 10 21C18 21 26 3 34 3C45 3 45 21 34 21C30 21 27 19 22 12Z';
     const loop = `<svg class="loop" aria-hidden="true" viewBox="0 0 44 24"><path pathLength="100" d="${curve}"/><path class="glint" pathLength="100" d="${curve}"/></svg>`;
     root.innerHTML = `
-      <link rel="stylesheet" href="/christmas-2026.css?v=5">
+      <link rel="stylesheet" href="/christmas-2026.css?v=7">
       <div class="bar"><div class="inner">
         <button type="button" aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6m-3 0 2 6h4l-2-6"/></svg>公告</button>
         <span class="quota">今日可解析次数：<span class="sr">∞</span>${loop}</span>
