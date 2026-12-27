@@ -131,7 +131,14 @@ h2 { font-size: 13px; font-weight: 600; color: var(--text-3); letter-spacing: .0
 }
 a.site:hover { border-color: var(--line-strong); background: var(--raised); }
 .site.off { opacity: .55; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.site .dot {
+  flex: none;
+  width: 37px;
+  height: 37px;
+  border-radius: 25%;
+  background: var(--platform-mark) center / contain no-repeat;
+  box-shadow: 0 1px 3px #10386124, 0 0 0 1px #1038610c;
+}
 .site-body { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
 .site-name { font-weight: 600; }
 .site-desc { font-size: 13px; color: var(--text-3); overflow-wrap: anywhere; }

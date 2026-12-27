@@ -535,13 +535,6 @@
 /* Platform shortcuts */
 [data-skin="rossi"] .sites { margin:12px 0 24px; }
 [data-skin="rossi"] .sites .site { position:relative; gap:12px; }
-[data-skin="rossi"] .site .dot {
-  width: 37px;
-  height: 37px;
-  border-radius: 25%;
-  background: var(--platform-mark) center / contain no-repeat;
-  box-shadow: 0 1px 3px #10386124, 0 0 0 1px #1038610c;
-}
 [data-skin="rossi"] .site::after {
   content:""; width:7px; height:7px; border:solid #8faec6; border-width:2px 2px 0 0;
   margin-right:6px; transform:rotate(45deg);
