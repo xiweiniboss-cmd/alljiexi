@@ -77,7 +77,7 @@ test('Sortable reorderListByIds restores saved order and appends unseen items st
   assert.deepEqual(reordered.map(x => x.id), ['bilibili', 'youtube', 'douyin', 'kuaishou', 'xiaohongshu']);
 });
 
-test('jx-motion assets comply with strict CSP (no inline styles/scripts or external URLs)', () => {
+test('jx-motion assets comply with strict CSP and performance budgets', () => {
   const codeOnly = motionSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   const cssOnly = motionCss.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(codeOnly, /<style\b/i);
@@ -87,5 +87,10 @@ test('jx-motion assets comply with strict CSP (no inline styles/scripts or exter
   assert.doesNotMatch(withoutSvgNs, /https?:\/\//i);
   assert.doesNotMatch(cssOnly, /https?:\/\//i);
   assert.doesNotMatch(cssOnly, /url\(\s*['"]?#/i);
+  // Performance regression guards: no SVG feDisplacementMap backdrop filters or infinite orb animations.
+  assert.doesNotMatch(codeOnly, /feDisplacementMap/i);
+  assert.doesNotMatch(cssOnly, /jxm-drift-/i);
+  const backdropCount = (cssOnly.match(/(?<!-)\bbackdrop-filter\s*:\s*blur\(/g) || []).length;
+  assert.ok(backdropCount <= 5, `expected <= 5 backdrop-filter blur rules to prevent frame drops, got ${backdropCount}`);
   assert.match(cssOnly, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
