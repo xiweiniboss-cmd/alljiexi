@@ -179,3 +179,26 @@ test('不把外站链接或其他标识符中的片段当作独立的 B 站编�
     'https://x@b23.tv/BV1GJ411x7h7', 'https://b23.tv。example.org/BV1GJ411x7h7',
   ]) assert.equal(detect(text).ok, false, text);
 });
+
+test('Threads 识别后只通过 hash 交给 threadsjiexi（帖子、/t/ 短链、/share/ 分享链、/media、/embed）', () => {
+  for (const input of [
+    'https://www.threads.com/@mosseri/post/DAWYTr_yBtq',
+    'https://www.threads.net/@mosseri/post/DDupwppSjcp',
+    'https://www.threads.com/t/DAWYTr_yBtq',
+    'https://www.threads.net/t/DDupwppSjcp',
+    'https://www.threads.com/share/BABxYz12345/',
+    'https://www.threads.com/@mosseri/post/DAWYTr_yBtq/media',
+    'https://www.threads.com/@mosseri/post/DAWYTr_yBtq/embed/',
+    '看看这个 https://www.threads.com/@zuck/post/C4yMa0Gxxph 复制链接',
+    'threads.net/t/DAWYTr_yBtq',
+  ]) {
+    const result = detect(input);
+    assert.equal(result.ok, true, input);
+    assert.equal(result.site.id, 'threads', input);
+    assert.equal(result.site.redfox, undefined, input);
+    assert.equal(targetHref(result.site, result.url), 'https://threadsjiexi.pages.dev/#url=' + encodeURIComponent(result.url), input);
+  }
+  for (const bad of ['https://threads.com.example.org/@a/post/DAWYTr_yBtq', 'https://fakethreads.com/t/DAWYTr_yBtq', 'https://www.threads.com:8080/t/DAWYTr_yBtq']) {
+    assert.equal(detect(bad).ok, false, bad);
+  }
+});

@@ -178,4 +178,5 @@ code { font-family: var(--mono); font-size: max(13px, .92em); background: var(--
 #grid [data-platform="weibo"] { --c: #be123c; --platform-mark: url("/platform/weibo.svg"); }
 #grid [data-platform="ins"] { --c: #b8216d; --platform-mark: url("/platform/ins.webp"); }
 #grid [data-platform="x"] { --c: #303944; --platform-mark: url("/platform/x.svg"); }
+#grid [data-platform="threads"] { --c: #111111; --platform-mark: url("/platform/threads.svg"); }
 /* END platform marks */

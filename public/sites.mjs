@@ -47,4 +47,9 @@ export const SITES = [
     url: 'https://xxiazaibykele.pages.dev/', color: '#303944', enabled: true,
     hosts: ['x.com', 'twitter.com'],
   },
+  {
+    id: 'threads', name: 'Threads', desc: '帖子、图片和视频',
+    url: 'https://threadsjiexi.pages.dev/', color: '#111111', enabled: true,
+    hosts: ['threads.com', 'threads.net'],
+  },
 ];
