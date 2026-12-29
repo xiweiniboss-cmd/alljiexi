@@ -94,3 +94,25 @@ test('jx-motion assets comply with strict CSP and performance budgets', () => {
   assert.ok(backdropCount <= 5, `expected <= 5 backdrop-filter blur rules to prevent frame drops, got ${backdropCount}`);
   assert.match(cssOnly, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
+
+test('Bilingual i18n engine translates static UI, dynamic patterns, and preserves whitespace', () => {
+  const { version, i18n } = loadMotionApi();
+  assert.equal(version, '4.0.0');
+  assert.equal(i18n.getLang(), 'zh');
+  assert.equal(i18n.translateText('开始解析'), 'Parse Link');
+  assert.equal(i18n.translateText('  本站今日剩余成功解析 '), '  Daily quota left: ');
+  assert.equal(i18n.translateText(' 次'), '');
+  assert.equal(i18n.translateText('粘贴抖音链接或分享文字…'), 'Paste a Douyin link or share text…');
+  assert.equal(i18n.translateText('第 2 段，共 4 段'), 'Slide 2 of 4');
+  assert.equal(i18n.translateText('当前处理中 1/2 · 排队 3'), 'Active 1/2 · Queued 3');
+  assert.equal(i18n.translateText('前往微博解析站'), 'Open Weibo Parser');
+  assert.equal(i18n.translateText('识别为 '), 'Detected: ');
+  assert.equal(i18n.translateText('识别为抖音，但抖音解析站还没上线，敬请期待。'), 'Detected Douyin, but its parser is coming soon.');
+  assert.equal(i18n.translateText('下载完成，点这里保存（12.4 MB）'), 'Ready — Tap to Save (12.4 MB)');
+  assert.equal(i18n.translateText('公告'), 'Notice');
+  assert.equal(i18n.translateText('今日可解析次数：'), 'Daily parses left:\u00A0');
+  assert.equal(i18n.translateText('洛茜，在线反馈'), 'Rossi — Online feedback');
+  assert.equal(i18n.translateText('Paste a link'), 'Paste a link');
+  assert.equal(i18n.translateText('123 ms'), '123 ms');
+});
+
