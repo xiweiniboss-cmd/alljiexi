@@ -204,8 +204,11 @@ async function run(navigate) {
             const douyinVideo = r.site.id === 'douyin' && source.pathname.includes('/video/tos/') &&
               (/^v\d+(?:-[a-z0-9]+)*\.zjcdn\.com$/.test(source.hostname) ||
                 source.hostname === 'v3-dy-a-x.ixigua.com' || source.hostname === 'v3-chameleon.usergrowth.com.cn');
+            const kuaishouVideo = r.site.id === 'kuaishou' &&
+              (source.hostname === 'txmov2.a.kwimgs.com' || source.hostname === 'tymov2.a.kwimgs.com') &&
+              source.pathname.startsWith('/upic/') && /\.mp4$/i.test(source.pathname);
             if (source.protocol === 'https:' && !source.port && !source.username && !source.password &&
-                (douyinVideo || cdns.some(host => source.hostname.endsWith('.' + host)))) {
+                (douyinVideo || kuaishouVideo || cdns.some(host => source.hostname.endsWith('.' + host)))) {
               const save = el('button', 'btn', '下载视频');
               save.type = 'button';
               save.onclick = () => window.JxVideoSave.start(item.url, r.site.id + '-' + (index + 1) + '.mp4', {trigger:save});
