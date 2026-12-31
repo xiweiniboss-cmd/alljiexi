@@ -217,4 +217,8 @@ test('附件 Range 以流返回，拒绝错误长度且不提前缓存整个正�
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()),Uint8Array.of(1,2,3));
   bucket.get=async()=>({size:100,body:Uint8Array.of(1,2),range:{offset:4,length:3}});
   assert.equal((await readChatFile(bucket,'key','bytes=4-6')).status,503);
+  let cancelled = false;
+  bucket.get=async()=>({size:100,body:new ReadableStream({cancel(){cancelled=true;}}),range:{offset:0,length:100}});
+  assert.equal((await readChatFile(bucket,'key','bytes=4-6')).status,503);
+  assert.equal(cancelled,true);
 });
