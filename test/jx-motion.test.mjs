@@ -6,8 +6,8 @@ import { runInNewContext } from 'node:vm';
 const motionSource = readFileSync(new URL('../public/jx-motion.js', import.meta.url), 'utf8');
 const motionCss = readFileSync(new URL('../public/jx-motion.css', import.meta.url), 'utf8');
 
-function loadMotionApi() {
-  const sandbox = { globalThis: {}, console };
+function loadMotionApi(globals = {}) {
+  const sandbox = { globalThis: {}, console, ...globals };
   sandbox.globalThis = sandbox;
   runInNewContext(motionSource, sandbox);
   return sandbox.JxMotion;
@@ -114,5 +114,54 @@ test('Bilingual i18n engine translates static UI, dynamic patterns, and preserve
   assert.equal(i18n.translateText('洛茜，在线反馈'), 'Rossi — Online feedback');
   assert.equal(i18n.translateText('Paste a link'), 'Paste a link');
   assert.equal(i18n.translateText('123 ms'), '123 ms');
+});
+
+test('result, history and quota labels keep their numbers and units in English', () => {
+  const { translateText } = loadMotionApi().i18n;
+  for (const [source, expected] of [
+    ['查看大小', 'Check size'],
+    ['下载 1080P 无声 · 12:34', 'Download 1080P (no audio) · 12:34'],
+    ['下载 720P（含声音） · 3:45', 'Download 720P (with audio) · 3:45'],
+    ['纯音频 · 1:01', 'Audio only · 1:01'],
+    ['图文 · 12 张无水印', 'Gallery · 12 watermark-free photos'],
+    ['保存全部 12 张', 'Save all photos (12)'],
+    ['MP4 · 1920 × 1080 · 37 秒', 'MP4 · 1920 × 1080 · 37 s'],
+    ['10 分钟前', '10 min ago'],
+    ['今天 09:12', 'Today 09:12'],
+    ['站长 10 分钟前在线', 'Active 10m ago'],
+    ['今日额度未知。额度可能未同步。', 'Daily quota unknown. Quota may be out of date.'],
+  ]) assert.equal(translateText(source), expected);
+});
+
+test('switching languages preserves history titles and chat messages that match UI labels', () => {
+  const text = (nodeValue, selector) => ({
+    nodeType: 3, nodeValue,
+    parentElement: { closest: selectors => selector && selectors.includes(selector) },
+  });
+  const nodes = [text('下载'), text('下载', '.jxh-title'), text('解析完成', '.cl-msg.is-user .cl-bub')];
+  const document = {
+    readyState: 'loading', addEventListener() {}, querySelectorAll: () => [],
+    documentElement: { dataset: {} }, body: { nodeType: 11, childNodes: nodes },
+  };
+  const { i18n } = loadMotionApi({ document });
+  for (const lang of ['en', 'zh', 'en']) {
+    i18n.setLang(lang, { animate: false, persist: false });
+    assert.deepEqual(nodes.map(n => n.nodeValue), [lang === 'en' ? 'Download' : '下载', '下载', '解析完成']);
+  }
+});
+
+test('floating feedback control clears adjacent actions on either dock without moving the saved position', () => {
+  const rect = (top, bottom) => ({ top, bottom, left: 150, right: 305 });
+  const buttons = [rect(500, 540), rect(550, 590)].map(box => ({ getBoundingClientRect: () => box }));
+  const panel = { getBoundingClientRect: () => rect(480, 600), querySelectorAll: () => buttons };
+  const document = {
+    readyState: 'loading', addEventListener() {}, querySelectorAll: () => [panel],
+  };
+  const { petDockTop } = loadMotionApi({ document, innerHeight: 680 });
+  const pet = { offsetLeft: 230, offsetWidth: 74, offsetHeight: 64 };
+  assert.equal(petDockTop(pet, 535, 60, rect(100, 200)), 596);
+  assert.equal(petDockTop(pet, 498, 60, rect(100, 200)), 430);
+  assert.equal(petDockTop({ ...pet, offsetLeft: 12 }, 535, 60, rect(100, 200)), 535);
+  assert.equal(pet.offsetLeft, 230);
 });
 
