@@ -52,6 +52,11 @@ function layout() {
     const above = start - 6 - height;
     y = below + height + 8 <= innerHeight ? below : Math.max(minTop, above);
   }
+  if (window.JxMotion?.petDockTop) {
+    y = window.JxMotion.petDockTop(pet, y, minTop, {
+      top: start, bottom: row.bottom, left: row.left, right: row.right,
+    });
+  }
   const shift = y - top;
   const prompt = measurePrompt(shift - translated);
   if (translated !== shift) {
