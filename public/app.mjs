@@ -1,5 +1,5 @@
 import { SITES } from './sites.mjs';
-import { detect, targetHref } from './detect.mjs?v=2';
+import { detect, targetHref } from './detect.mjs?v=3';
 
 import { verifyVisitor } from './verification.mjs?v=2';
 
@@ -201,8 +201,9 @@ async function run(navigate) {
           if (item.label === '视频' && window.JxVideoSave) {
             const source = new URL(item.url);
             const cdns = ['douyinvod.com', 'douyinpic.com', 'kwaicdn.com', 'kwaivod.com', 'kwai.net', 'xhscdn.com', 'bilivideo.com', 'bilivideo.cn', 'googlevideo.com'];
-            const douyinVideo = r.site.id === 'douyin' && /^v\d+(?:-[a-z0-9]+)*\.zjcdn\.com$/.test(source.hostname) &&
-              source.pathname.includes('/video/tos/');
+            const douyinVideo = r.site.id === 'douyin' && source.pathname.includes('/video/tos/') &&
+              (/^v\d+(?:-[a-z0-9]+)*\.zjcdn\.com$/.test(source.hostname) ||
+                source.hostname === 'v3-dy-a-x.ixigua.com' || source.hostname === 'v3-chameleon.usergrowth.com.cn');
             if (source.protocol === 'https:' && !source.port && !source.username && !source.password &&
                 (douyinVideo || cdns.some(host => source.hostname.endsWith('.' + host)))) {
               const save = el('button', 'btn', '下载视频');

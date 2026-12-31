@@ -62,9 +62,12 @@ export function extractUrls(text) {
 // B站只贴了 BV 号 / av 号时也能认
 function bareBilibili(text) {
   if (/\/\/|\.[a-z]{2,}(?::\d+)?[/?#]/i.test(text)) return '';
-  const id = text.match(/(?:^|[^\w./@=])(BV1[0-9A-Za-z]{9}|av[1-9]\d{0,15})(?![\w/@=]|\.[a-z0-9])/i)?.[1];
-  if (!id) return '';
-  return 'https://www.bilibili.com/video/' + id.replace(/^bv/i, 'BV').replace(/^av/i, 'av');
+  const bare = text.match(/(?:^|[^\w./@=])(BV1[0-9A-Za-z]{9}|av[1-9]\d{0,15})(?![\w/@=]|\.[a-z0-9])(\?[^\s"'<>，。；：？！）、】」』》〉”’…]*)?/i);
+  if (!bare) return '';
+  const id = bare[1].replace(/^bv/i, 'BV').replace(/^av/i, 'av');
+  const p = new URLSearchParams((bare[2] || '').replace(/[).,;!?\]}]+$/, '')).get('p');
+  const part = /^[1-9]\d{0,5}$/.test(p || '') ? '?p=' + p : '';
+  return 'https://www.bilibili.com/video/' + id + part;
 }
 
 // 结果：{ ok, site, url, reason }
