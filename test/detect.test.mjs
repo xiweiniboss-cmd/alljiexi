@@ -18,6 +18,8 @@ test('preload, app and feedback share a single versioned detector URL', () => {
 });
 
 const cases = [
+  ['bilibili', '分享 BV1qW4y1a7fU?p=2，第二讲', 'https://www.bilibili.com/video/BV1qW4y1a7fU?p=2'],
+  ['bilibili', 'av170001?t=20&p=3', 'https://www.bilibili.com/video/av170001?p=3'],
   ['douyin', '7.43 复制打开抖音，看看【小明的作品】今天天气真好 # 日常 # vlog  https://v.douyin.com/iRNBho6u/ s@E.uf 09/24 cAa:/ ', 'https://v.douyin.com/iRNBho6u/'],
   ['douyin', '6.66 yTL:/ 01/17 L@J.Vy 这也太好看了吧！%旅行  v.douyin.com/iABCdEf/ 复制此链接，打开Dou音搜索，直接观看视频！', 'https://v.douyin.com/iABCdEf/'],
   ['douyin', 'https://www.douyin.com/video/7301234567890123456?modeFrom=userPost', 'https://www.douyin.com/video/7301234567890123456?modeFrom=userPost'],
