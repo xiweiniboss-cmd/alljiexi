@@ -155,7 +155,8 @@ test('floating feedback control clears adjacent actions on either dock without m
   const buttons = [rect(500, 540), rect(550, 590)].map(box => ({ getBoundingClientRect: () => box }));
   const panel = { getBoundingClientRect: () => rect(480, 600), querySelectorAll: () => buttons };
   const document = {
-    readyState: 'loading', addEventListener() {}, querySelectorAll: () => [panel],
+    readyState: 'loading', addEventListener() {},
+    querySelectorAll: selector => selector.includes('#result') ? [panel] : [],
   };
   const { petDockTop } = loadMotionApi({ document, innerHeight: 680 });
   const pet = { offsetLeft: 230, offsetWidth: 74, offsetHeight: 64 };
@@ -163,5 +164,33 @@ test('floating feedback control clears adjacent actions on either dock without m
   assert.equal(petDockTop(pet, 498, 60, rect(100, 200)), 430);
   assert.equal(petDockTop({ ...pet, offsetLeft: 12 }, 535, 60, rect(100, 200)), 535);
   assert.equal(pet.offsetLeft, 230);
+});
+
+test('floating feedback control respects visible lines, inputs and the available screen height', () => {
+  const pet = { offsetLeft: 222, offsetWidth: 86, offsetHeight: 86 };
+  const rect = (top, bottom, right = 304) => ({ top, bottom, left: 16, right });
+  const input = { getBoundingClientRect: () => rect(300, 410) };
+  const note = { getBoundingClientRect: () => rect(490, 670) };
+  let lines = [rect(590, 610, 190)];
+  const document = {
+    readyState: 'loading', addEventListener() {},
+    querySelectorAll(selector) {
+      if (selector.includes('textarea')) return [input];
+      if (selector.includes('.hint')) return [note];
+      return [];
+    },
+    createRange: () => ({
+      selectNodeContents(node) { assert.equal(node, note); },
+      getClientRects: () => lines,
+    }),
+  };
+  const { petDockTop } = loadMotionApi({ document, innerHeight: 740 });
+  const row = rect(430, 480);
+  assert.equal(petDockTop(pet, 320, 60, row), 208, 'input sits above the action row');
+  assert.equal(petDockTop(pet, 560, 60, row), 560, 'short text leaves room beside it');
+  lines = [rect(590, 610)];
+  assert.equal(petDockTop(pet, 560, 60, row), 616, 'move below a long line');
+  lines = [rect(60, 740)];
+  assert.equal(petDockTop(pet, 440, 60, row), 486, 'controls take priority if text fills the screen');
 });
 
